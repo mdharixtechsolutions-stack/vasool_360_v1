@@ -1,0 +1,6 @@
+{
+  "name": "Vasool360",
+  "description": "Microfinance & Collection Management Suite by Harix Tech Solutions",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

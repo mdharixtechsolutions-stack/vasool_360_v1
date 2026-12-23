@@ -1,0 +1,20 @@
+{
+  "name": "vasool360-backend",
+  "version": "3.0.0",
+  "description": "Vasool360 REST API (Node.js + Express + MySQL 8.x) by Harix Tech Solutions",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "express-validator": "^7.2.1",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.14.0"
+  }
+}
