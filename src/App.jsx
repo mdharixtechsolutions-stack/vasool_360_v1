@@ -195,7 +195,7 @@ function AppShell() {
         open={mobileApkOpen}
         onClose={() => setMobileApkOpen(false)}
         title="Vasool360 Mobile App APK Hub"
-        subtitle="React Native Admin & Collection Staff Android APKs synced live with your workspace"
+        subtitle="Scan the QR code to download the Vasool360 Flutter Android app"
         size="xl"
       >
         <MobileAppPage isModal />

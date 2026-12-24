@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getMemoryStore, getPool, isMysqlConnected, resetMemoryStore, withTransaction } from '../config/db.js';
+import { getMemoryStore, getPool, isMysqlConnected, withTransaction } from '../config/db.js';
 import { LOAN_TYPES } from '../utils/loanCalculator.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { loginWindowGuard } from '../middleware/loginWindowGuard.js';
@@ -162,11 +162,6 @@ router.put('/audit-lock', requireRole('SuperAdmin'), async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
-});
-
-router.post('/reset-demo', requireRole('SuperAdmin'), (req, res) => {
-  const store = resetMemoryStore();
-  return res.json({ ok: true, message: 'Demo runtime store reset', loansCount: store.loans?.length || 0 });
 });
 
 export default router;

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Upload, RotateCcw, Globe, Save, ShieldCheck, Lock, Layers } from 'lucide-react';
+﻿import React, { useState } from 'react';
+import { Upload, Globe, Save, ShieldCheck, Lock, Layers } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { PageHeader } from '../components/CommonUI.jsx';
 import { SUPPORTED_LANGUAGES } from '../utils/translations.js';
@@ -15,12 +15,12 @@ const FINANCE_TYPE_META = [
 ];
 
 export function CompanyProfilePage() {
-  const { state, enabledLoanTypes, updateSettings, resetDemoData, authUser, showToast, t } = useApp();
+  const { state, enabledLoanTypes, updateSettings, authUser, showToast, t } = useApp();
   const [form, setForm] = useState(state.settings?.company || {});
   const [mcForm, setMcForm] = useState({
     disbursementThreshold: 50000,
     requireVoidApproval: true,
-    managerApprovalPin: '9999',
+    managerApprovalPin: '',
     allowSelectiveDue: true,
     selectiveGuardMode: 'approval_required',
     ...(state.settings?.makerChecker || {}),
@@ -77,17 +77,7 @@ export function CompanyProfilePage() {
     <div className="space-y-6">
       <PageHeader
         title={t('companyProfile')}
-        subtitle="Configure organization identity, GST/License numbers, Maker–Checker controls & Audit Period Lock"
-        secondaryActions={
-          <button
-            type="button"
-            onClick={resetDemoData}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-[13.5px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Reset Demo Data</span>
-          </button>
-        }
+        subtitle="Configure organization identity, GST/License numbers, Makerâ€“Checker controls & Audit Period Lock"
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -201,13 +191,13 @@ export function CompanyProfilePage() {
           <form onSubmit={handleGovernanceSave} className="glass-panel rounded-xl p-6 space-y-5">
             <div className="flex items-center gap-2 font-bold text-slate-900 border-b border-slate-200 pb-3">
               <ShieldCheck className="w-4.5 h-4.5 text-[#2563EB]" />
-              <span>Maker–Checker &amp; Audit Period Lock</span>
+              <span>Makerâ€“Checker &amp; Audit Period Lock</span>
             </div>
 
             <div className="space-y-3">
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  Loan Disbursement Checker Threshold (₹)
+                  Loan Disbursement Checker Threshold (â‚¹)
                 </label>
                 <input
                   type="number"
@@ -362,11 +352,11 @@ export function MultiLanguagePage() {
 
   const descriptions = {
     en: 'Default commercial banking terminology',
-    ta: 'தமிழ் இடைமுகம் — கிளை, வாடிக்கையாளர், வசூல்',
-    ml: 'മലയാളം ഇന്റർഫേസ് — വായ്പ, കളക്ഷൻ, റിപ്പോർട്ടുകൾ',
-    te: 'తెలుగు ఇంటర్‌ఫేస్ — రుణం, కలెక్షన్, ఖాతాలు',
-    kn: 'ಕನ್ನಡ ಇಂಟರ್‌ಫೇಸ್ — ಸಾಲ, ಸಂಗ್ರಹ, ವರದಿಗಳು',
-    hi: 'हिन्दी इंटरफ़ेस — लोन, वसूली, रिपोर्ट और खाते',
+    ta: 'à®¤à®®à®¿à®´à¯ à®‡à®Ÿà¯ˆà®®à¯à®•à®®à¯ â€” à®•à®¿à®³à¯ˆ, à®µà®¾à®Ÿà®¿à®•à¯à®•à¯ˆà®¯à®¾à®³à®°à¯, à®µà®šà¯‚à®²à¯',
+    ml: 'à´®à´²à´¯à´¾à´³à´‚ à´‡à´¨àµà´±àµ¼à´«àµ‡à´¸àµ â€” à´µà´¾à´¯àµà´ª, à´•à´³à´•àµà´·àµ», à´±à´¿à´ªàµà´ªàµ‹àµ¼à´Ÿàµà´Ÿàµà´•àµ¾',
+    te: 'à°¤à±†à°²à±à°—à± à°‡à°‚à°Ÿà°°à±â€Œà°«à±‡à°¸à± â€” à°°à±à°£à°‚, à°•à°²à±†à°•à±à°·à°¨à±, à°–à°¾à°¤à°¾à°²à±',
+    kn: 'à²•à²¨à³à²¨à²¡ à²‡à²‚à²Ÿà²°à³â€Œà²«à³‡à²¸à³ â€” à²¸à²¾à²², à²¸à²‚à²—à³à²°à²¹, à²µà²°à²¦à²¿à²—à²³à³',
+    hi: 'à¤¹à¤¿à¤¨à¥à¤¦à¥€ à¤‡à¤‚à¤Ÿà¤°à¤«à¤¼à¥‡à¤¸ â€” à¤²à¥‹à¤¨, à¤µà¤¸à¥‚à¤²à¥€, à¤°à¤¿à¤ªà¥‹à¤°à¥à¤Ÿ à¤”à¤° à¤–à¤¾à¤¤à¥‡',
   };
 
   return (
@@ -461,10 +451,10 @@ export function ReceiptDesignPage() {
               <div className="mt-1.5 pt-1 border-t border-dashed border-slate-300 font-semibold">{form.headerText}</div>
             </div>
             <div className="space-y-1 border-b border-dashed border-slate-300 pb-2 mb-2">
-              <div className="flex justify-between"><span>Receipt:</span><span>RCP-0009</span></div>
-              <div className="flex justify-between"><span>Customer:</span><span>Muruganandam S</span></div>
-              <div className="flex justify-between"><span>Loan ID:</span><span>DLY-0001</span></div>
-              <div className="flex justify-between font-bold text-sm pt-1"><span>TOTAL PAID:</span><span>₹300</span></div>
+              <div className="flex justify-between"><span>Receipt:</span><span>Receipt ID</span></div>
+              <div className="flex justify-between"><span>Customer:</span><span>Customer Name</span></div>
+              <div className="flex justify-between"><span>Loan ID:</span><span>Loan ID</span></div>
+              <div className="flex justify-between font-bold text-sm pt-1"><span>TOTAL PAID:</span><span>Amount</span></div>
             </div>
             {form.showSignature && (
               <div className="pt-5 text-right">
@@ -530,7 +520,7 @@ export function LoanAppDesignPage() {
                 <div className="text-slate-500">{company.address}</div>
               </div>
               <div className="text-right font-mono-num">
-                <div className="font-semibold">DLY-0001</div>
+                <div className="font-semibold">Loan ID</div>
                 <div className="text-slate-500">Sample Preview</div>
               </div>
             </div>
@@ -541,7 +531,7 @@ export function LoanAppDesignPage() {
             {form.showGuarantorBlock && (
               <div className="border border-slate-200 p-2.5 rounded">
                 <div className="font-semibold mb-1">Guarantor Declaration</div>
-                <div className="text-slate-500">Name: Subramanian S · Mobile: 9840100199 · Relation: Brother</div>
+                <div className="text-slate-500">Name: Subramanian S Â· Mobile: 9840100199 Â· Relation: Brother</div>
               </div>
             )}
             <div className="border border-slate-200 p-2.5 rounded">

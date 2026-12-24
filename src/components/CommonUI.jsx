@@ -101,7 +101,7 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'lg', f
       <div
         className={`w-full ${sizeClasses[size] || sizeClasses.lg} bg-white/92 backdrop-blur-xl border border-white/70 rounded-2xl shadow-2xl flex flex-col max-h-[92vh]`}
       >
-        <div className="flex items-start justify-between px-6 py-4 border-b border-slate-200/75 shrink-0">
+        <div className="flex items-start justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-200/75 shrink-0 gap-3">
           <div>
             <h2 className="text-lg font-bold text-slate-900">{title}</h2>
             {subtitle && <p className="text-[13.5px] text-slate-500 mt-0.5">{subtitle}</p>}
@@ -115,10 +115,10 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'lg', f
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 overflow-y-auto flex-1 text-[14.5px]">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 text-[14.5px]">{children}</div>
 
         {footer && (
-          <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50/70 rounded-b-2xl flex items-center justify-end gap-2.5 shrink-0">
+          <div className="px-4 sm:px-6 py-3 border-t border-slate-200 bg-slate-50/70 rounded-b-2xl flex flex-wrap items-center justify-end gap-2.5 shrink-0">
             {footer}
           </div>
         )}

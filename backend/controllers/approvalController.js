@@ -53,10 +53,33 @@ export async function decideApprovalHandler(req, res, next) {
           } else if (item.type === 'SelectiveDue') {
             await commitCollectionTransaction(connOrStore, { ...payload, bypassSelectiveApproval: true }, req.user);
           } else if (item.type === 'VoidReceipt' && payload.receiptId) {
+            const [receiptRows] = await connOrStore.execute(
+              'SELECT * FROM collections WHERE id = ? FOR UPDATE',
+              [payload.receiptId]
+            );
+            const receipt = receiptRows[0];
+            if (!receipt || receipt.is_void) {
+              const err = new Error('Receipt not found or already voided');
+              err.statusCode = 409;
+              throw err;
+            }
             await connOrStore.execute('UPDATE collections SET is_void = 1, void_reason = ? WHERE id = ?', [
               payload.reason || 'Approved void',
               payload.receiptId,
             ]);
+            await postDoubleEntryVoucher(connOrStore, {
+              date: today,
+              voucherType: 'Journal',
+              branchId: receipt.branch_id,
+              refId: payload.receiptId,
+              particulars: `VOID REVERSAL ${payload.receiptId} - ${receipt.loan_id} (${payload.reason || 'Approved void'})`,
+              cashAmount: Number(receipt.cash_amount || 0),
+              bankAmount: Number(receipt.bank_amount || 0),
+              debitAccount: 'Loan Interest & Recovery Income',
+              creditAccount: Number(receipt.cash_amount || 0) > 0 ? 'Cash in Hand' : 'HDFC Current Bank A/c',
+              flow: 'OUT',
+              createdBy: reviewer,
+            });
           } else if (item.type === 'LineCollection') {
             if (Number(payload.fuelExpense || 0) + Number(payload.teaExpense || 0) > 0) {
               await postDoubleEntryVoucher(connOrStore, {

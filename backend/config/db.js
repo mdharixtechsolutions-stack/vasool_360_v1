@@ -7,6 +7,16 @@ let pool = null;
 let mysqlReady = false;
 let mysqlLastError = null;
 let memoryStore = null;
+const REQUIRED_TABLES = [
+  'company_settings', 'branches', 'staff_users', 'lines_master', 'customers',
+  'line_route_points', 'line_investments', 'loans', 'loan_schedules', 'collections',
+  'approvals', 'account_ledgers', 'vouchers', 'voucher_lines', 'staff_attendance',
+  'staff_salary_slips', 'audit_period_locks', 'activity_diffs', 'geo_logs',
+];
+
+function runtimeStoreAllowed() {
+  return process.env.DB_REQUIRED === 'false';
+}
 
 // Runtime-generated ephemeral signing key when process.env.JWT_SECRET is unset
 const EPHEMERAL_JWT_SECRET = crypto.randomBytes(32).toString('hex');
@@ -58,11 +68,6 @@ export function getMemoryStore() {
   return memoryStore;
 }
 
-export function resetMemoryStore() {
-  memoryStore = null;
-  return getMemoryStore();
-}
-
 export async function initDatabasePool() {
   const host = process.env.DB_HOST;
   const user = process.env.DB_USER;
@@ -70,7 +75,8 @@ export async function initDatabasePool() {
 
   if (!host || !user) {
     mysqlReady = false;
-    mysqlLastError = 'MySQL environment variables (DB_HOST, DB_USER) not configured; running synchronized runtime engine.';
+    mysqlLastError = 'MySQL is not configured. Set DB_HOST, DB_USER, DB_PASSWORD and DB_NAME in .env.';
+    if (!runtimeStoreAllowed()) throw new Error(mysqlLastError);
     getMemoryStore();
     return null;
   }
@@ -90,6 +96,16 @@ export async function initDatabasePool() {
     });
     const conn = await pool.getConnection();
     await conn.ping();
+    const [tableRows] = await conn.execute(
+      'SELECT table_name FROM information_schema.tables WHERE table_schema = ?',
+      [database]
+    );
+    const availableTables = new Set(tableRows.map((row) => String(row.TABLE_NAME || row.table_name).toLowerCase()));
+    const missingTables = REQUIRED_TABLES.filter((name) => !availableTables.has(name));
+    if (missingTables.length) {
+      conn.release();
+      throw new Error(`Database schema is incomplete. Import database/schema.sql; missing: ${missingTables.join(', ')}`);
+    }
     conn.release();
     mysqlReady = true;
     mysqlLastError = null;
@@ -97,7 +113,10 @@ export async function initDatabasePool() {
   } catch (err) {
     mysqlReady = false;
     mysqlLastError = err.message || 'Unable to connect to MySQL server';
+    const failedPool = pool;
     pool = null;
+    if (failedPool) await failedPool.end().catch(() => {});
+    if (!runtimeStoreAllowed()) throw new Error(mysqlLastError);
     getMemoryStore();
     return null;
   }

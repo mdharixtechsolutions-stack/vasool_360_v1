@@ -33,14 +33,6 @@ export const DEFAULT_NAV_FILTER = {
   nonce: 0,
 };
 
-function isTimeWithinWindow(nowHHMM, fromHHMM, toHHMM) {
-  if (!fromHHMM || !toHHMM) return true;
-  if (fromHHMM <= toHHMM) {
-    return nowHHMM >= fromHHMM && nowHHMM <= toHHMM;
-  }
-  return nowHHMM >= fromHHMM || nowHHMM <= toHHMM;
-}
-
 export function AppProvider({ children }) {
   const [state, setState] = useState(() => apiLayer.loadState());
   const [authUser, setAuthUser] = useState(() => apiLayer.loadAuth());
@@ -173,15 +165,23 @@ export function AppProvider({ children }) {
   }, [state.accountEntries, state.lineInvestments]);
 
   const syncBackend = useCallback((fn) => {
-    if (!api.getAuthToken()) return;
+    if (!api.getAuthToken()) {
+      showToast('Sign in again before saving CRM changes.', 'error');
+      return;
+    }
     Promise.resolve()
       .then(fn)
-      .catch((err) => {
-        if (err?.response?.status && err.response.status !== 401) {
-          console.warn('Backend sync notice:', err.response?.data?.error || err.message);
+      .catch(async (err) => {
+        const message = err?.response?.data?.error || err.message || 'Request failed';
+        showToast(`Database save failed: ${message}`, 'error');
+        try {
+          const boot = await api.bootstrap();
+          if (boot?.ok && boot.data) setState((prev) => ({ ...prev, ...boot.data }));
+        } catch {
+          // Keep the database error visible; the next successful login reloads the authoritative snapshot.
         }
       });
-  }, []);
+  }, [showToast]);
 
   const logout = useCallback(() => {
     api.clearAuthToken();
@@ -197,6 +197,28 @@ export function AppProvider({ children }) {
     });
     return () => api.registerUnauthorizedHandler(null);
   }, [showToast]);
+
+  useEffect(() => {
+    if (!authUser) return undefined;
+    let active = true;
+    const restoreServerSession = async () => {
+      try {
+        const me = await api.me();
+        const boot = await api.bootstrap();
+        if (!active || !me?.ok || !boot?.ok || !boot.data) return;
+        setState((prev) => ({ ...prev, ...boot.data }));
+      } catch {
+        if (!active) return;
+        api.clearAuthToken();
+        apiLayer.saveAuth(null);
+        setAuthUser(null);
+      }
+    };
+    restoreServerSession();
+    return () => {
+      active = false;
+    };
+  }, [authUser?.staffId]);
 
   // Hydrate public branches on boot and sync server snapshot if in-memory token exists
   useEffect(() => {
@@ -219,10 +241,6 @@ export function AppProvider({ children }) {
   // Auth handlers with Express JWT Authentication + Login Time Window + Device Security + Audit Log
   const login = async ({ username, password, branchId, superAdminOverride = false, gpsLat = '', gpsLng = '' }) => {
     const dev = getClientDeviceSummary();
-    const now = new Date();
-    const todayStr = getTodayISO();
-    const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const timestamp = `${todayStr} ${nowHHMM}`;
 
     // 1. Authenticate against Express REST API first
     try {
@@ -242,9 +260,13 @@ export function AppProvider({ children }) {
           const boot = await api.bootstrap();
           if (boot?.ok && boot.data) {
             hydratedServerData = boot.data;
+          } else {
+            api.clearAuthToken();
+            return { ok: false, error: 'Could not load CRM records from the database. Please try again.' };
           }
         } catch {
-          // Proceed with local cache if bootstrap snapshot unavailable
+          api.clearAuthToken();
+          return { ok: false, error: 'Could not load CRM records from the database. Please try again.' };
         }
 
         const session = {
@@ -252,27 +274,7 @@ export function AppProvider({ children }) {
           deviceFingerprint: dev.fingerprint,
         };
 
-        setState((prev) => {
-          const merged = hydratedServerData ? { ...prev, ...hydratedServerData } : prev;
-          const logEntry = {
-            id: formatNextCode('LGN-', merged.loginAuditLogs || [], 'id', 4),
-            timestamp,
-            username: session.username,
-            staffName: session.name,
-            role: session.role,
-            branchId: session.branchId,
-            deviceFingerprint: dev.fingerprint,
-            deviceLabel: dev.label,
-            gpsLat: gpsLat || '',
-            gpsLng: gpsLng || '',
-            status: superAdminOverride ? 'Override' : 'Success',
-            note: 'Authenticated via Express JWT API',
-          };
-          return {
-            ...merged,
-            loginAuditLogs: [logEntry, ...(merged.loginAuditLogs || [])].slice(0, 200),
-          };
-        });
+        setState((prev) => ({ ...prev, ...hydratedServerData }));
 
         setAuthUser(session);
         apiLayer.saveAuth(session);
@@ -282,91 +284,18 @@ export function AppProvider({ children }) {
     } catch (err) {
       const status = err?.response?.status;
       const errData = err?.response?.data;
-      if (status === 401 || status === 403 || status === 400) {
+      if (status === 400 || status === 401 || status === 403 || status === 503) {
         return {
           ok: false,
           needsOverride: Boolean(errData?.needsOverride),
           error: errData?.error || 'Authentication failed',
         };
       }
-      // Fall back to local verification only when API server is unreachable offline
+      api.clearAuthToken();
+      return { ok: false, error: 'CRM server is unavailable. Local sign-in is disabled to protect customer data.' };
     }
 
-    const found = (state.staff || []).find(
-      (s) =>
-        s.username.toLowerCase() === String(username).trim().toLowerCase() &&
-        s.password === String(password) &&
-        s.status === 'Active'
-    );
-
-    const appendAudit = (status, staffObj, note) => {
-      const logEntry = {
-        id: formatNextCode('LGN-', state.loginAuditLogs || [], 'id', 4),
-        timestamp,
-        username: String(username || '').trim(),
-        staffName: staffObj?.name || 'Unknown User',
-        role: staffObj?.role || 'Unknown',
-        branchId: branchId || staffObj?.branchId || 'BR-01',
-        deviceFingerprint: dev.fingerprint,
-        deviceLabel: dev.label,
-        gpsLat: gpsLat || '',
-        gpsLng: gpsLng || '',
-        status,
-        note,
-      };
-      setState((prev) => ({
-        ...prev,
-        loginAuditLogs: [logEntry, ...(prev.loginAuditLogs || [])].slice(0, 200),
-      }));
-    };
-
-    if (!found) {
-      appendAudit('Failed', null, 'Invalid username or password');
-      return { ok: false, error: 'Invalid username or password' };
-    }
-
-    const roleWin = state.roleTimeWindows?.[found.role] || {};
-    const fromTime = found.loginFrom || roleWin.loginFrom || '00:00';
-    const toTime = found.loginTo || roleWin.loginTo || '23:59';
-
-    const isSuperAdmin = found.role === 'SuperAdmin';
-    if (!isSuperAdmin && !superAdminOverride && !isTimeWithinWindow(nowHHMM, fromTime, toTime)) {
-      const msg = `Access outside permitted login hours (${fromTime} – ${toTime}). Current time: ${nowHHMM}.`;
-      appendAudit('Blocked', found, msg);
-      return {
-        ok: false,
-        needsOverride: true,
-        error: msg,
-      };
-    }
-
-    const existingDev = (state.authorizedDevices || []).find((d) => d.fingerprint === dev.fingerprint);
-    if (existingDev?.status === 'Revoked' && !isSuperAdmin && !superAdminOverride) {
-      const msg = `This device (${dev.fingerprint}) has been revoked by Administrator.`;
-      appendAudit('Blocked', found, msg);
-      return { ok: false, error: msg };
-    }
-
-    const enforceLock = Boolean(state.settings?.deviceSecurity?.enforceRegisteredDevice);
-    if (enforceLock && !isSuperAdmin && !superAdminOverride && existingDev?.status !== 'Approved') {
-      const msg = `Unregistered or pending device (${dev.fingerprint}). Ask SuperAdmin to approve this terminal.`;
-      appendAudit('Blocked', found, msg);
-      return { ok: false, needsOverride: true, error: msg };
-    }
-
-    const session = {
-      staffId: found.id,
-      name: found.name,
-      role: found.role,
-      branchId: branchId || found.branchId,
-      username: found.username,
-      deviceFingerprint: dev.fingerprint,
-      permissions: found.permissions || state.rolePermissions?.[found.role] || {},
-    };
-    setAuthUser(session);
-    apiLayer.saveAuth(session);
-    showToast(`Welcome back, ${found.name}`);
-    return { ok: true };
+    return { ok: false, error: 'CRM server is unavailable. Local sign-in is disabled to protect customer data.' };
   };
 
   // Branch CRUD
@@ -540,45 +469,54 @@ export function AppProvider({ children }) {
     return id;
   };
 
-  const addCustomersBulk = (rows) => {
-    const prefix = state.settings?.prefixes?.customer || 'CUS-';
-    let added = 0;
-    setState((prev) => {
-      const curList = [...prev.customers];
-      const nextOrders = { ...(prev.lineRouteOrders || {}) };
-      rows.forEach((r) => {
-        if (!r.name || !r.mobile) return;
-        const id = formatNextCode(prefix, curList, 'id', 4);
-        const branchId = r.branchId || prev.branches[0]?.id || 'BR-01';
-        const lineId = r.lineId || prev.lines[0]?.id || 'LN-01';
-        curList.unshift({
-          id,
-          name: r.name,
-          mobile: String(r.mobile).replace(/\D/g, '').slice(0, 10),
-          altMobile: r.altMobile || '',
-          aadhaar: String(r.aadhaar || '999900001111').replace(/\D/g, '').slice(0, 12),
-          pan: (r.pan || '').toUpperCase(),
-          address: r.address || 'Imported Customer Address',
+  const addCustomersBulk = async (rows) => {
+    const created = [];
+    let error = '';
+    for (const row of rows) {
+      if (!row.name || !row.mobile) continue;
+      const branchId = row.branchId || authUser?.branchId || state.branches[0]?.id;
+      if (!branchId) {
+        error = 'Create a branch before importing customers.';
+        break;
+      }
+      const lineId = row.lineId || state.lines.find((line) => line.branchId === branchId)?.id || '';
+      try {
+        const response = await api.createCustomer({
+          ...row,
+          mobile: String(row.mobile).replace(/\D/g, '').slice(0, 10),
+          aadhaar: String(row.aadhaar || '').replace(/\D/g, '').slice(0, 12),
+          pan: String(row.pan || '').toUpperCase(),
+          address: row.address || '',
           branchId,
           lineId,
-          lat: r.lat || '',
-          lng: r.lng || '',
-          photo: '',
-          idProof: '',
-          signature: '',
-          guarantorName: r.guarantorName || '',
-          guarantorMobile: r.guarantorMobile || '',
-          guarantorRelation: r.guarantorRelation || 'Spouse',
-          createdAt: getTodayISO(),
-          isBlacklisted: false,
-          blacklistReason: '',
+          guarantorRelation: row.guarantorRelation || '',
         });
-        nextOrders[lineId] = [...(nextOrders[lineId] || []), id];
-        added += 1;
+        created.push(response.customer);
+      } catch (err) {
+        error = err?.response?.data?.error || err.message || 'Customer import failed.';
+        break;
+      }
+    }
+
+    if (created.length) {
+      const nextOrders = { ...(state.lineRouteOrders || {}) };
+      created.forEach((customer) => {
+        if (customer.lineId) nextOrders[customer.lineId] = [...(nextOrders[customer.lineId] || []), customer.id];
       });
-      return { ...prev, customers: curList, lineRouteOrders: nextOrders };
-    });
-    showToast(`Imported ${added} customers`);
+      try {
+        await Promise.all(Object.entries(nextOrders).map(([lineId, customerIds]) => api.updateRouteOrder(lineId, customerIds)));
+      } catch (err) {
+        error = err?.response?.data?.error || err.message || 'Customer records saved, but route order could not be saved.';
+      }
+      setState((prev) => ({
+        ...prev,
+        customers: [...created, ...(prev.customers || [])],
+        lineRouteOrders: nextOrders,
+      }));
+    }
+    if (error) showToast(error, 'error');
+    else showToast(`Imported ${created.length} customers`);
+    return created.length > 0;
   };
 
   const updateCustomer = (id, updates) => {
@@ -1734,7 +1672,7 @@ export function AppProvider({ children }) {
       return { ok: false };
     }
 
-    const expectedPin = state.settings?.makerChecker?.managerApprovalPin || '9999';
+    const expectedPin = state.settings?.makerChecker?.managerApprovalPin || '';
     const isAuthorized =
       authUser?.role === 'SuperAdmin' ||
       directApprove ||
@@ -2195,7 +2133,7 @@ export function AppProvider({ children }) {
 
   // Account Ledgers CRUD
   const addLedger = (ledger) => {
-    const id = formatNextCode('LDG-', state.accountLedgers, 'id', 3);
+    const id = formatNextCode('LED-', state.accountLedgers, 'id', 2);
     setState((prev) => ({
       ...prev,
       accountLedgers: [...(prev.accountLedgers || []), { ...ledger, id }],
@@ -2379,7 +2317,8 @@ export function AppProvider({ children }) {
             : data,
       },
     }));
-    syncBackend(() => api.updateSettings(section, data));
+    const serverSection = section === 'receiptDesign' ? 'receipt' : section === 'loanAppDesign' ? 'application' : section;
+    syncBackend(() => api.updateSettings(serverSection, data));
     showToast('Settings saved');
   };
 
@@ -2389,13 +2328,6 @@ export function AppProvider({ children }) {
       settings: { ...prev.settings, language: lang },
     }));
     syncBackend(() => api.updateSettings('language', lang));
-  };
-
-  const resetDemoData = () => {
-    const fresh = apiLayer.resetToDemo();
-    setState(fresh);
-    syncBackend(() => api.resetDemo());
-    showToast('Demo dataset restored');
   };
 
   // Phase-3: Loan Scheme Builder CRUD
@@ -2700,7 +2632,6 @@ export function AppProvider({ children }) {
     generateSalarySlip,
     updateSettings,
     setLanguage,
-    resetDemoData,
     addLoanScheme,
     updateLoanScheme,
     deleteLoanScheme,

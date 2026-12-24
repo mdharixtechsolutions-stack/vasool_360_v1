@@ -60,6 +60,7 @@ import {
   normalizeLoanTypeFilter,
   normalizePenaltyRule,
 } from '../utils/loanCalculator.js';
+import { getNameSuggestions, NAME_SCRIPT_MAPS, transliterateName } from '../utils/nameTransliteration.js';
 
 function SignatureCanvasPad({ value, onChange }) {
   const canvasRef = useRef(null);
@@ -377,6 +378,16 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
   };
 
   const [form, setForm] = useState(initialForm);
+  const [newCustomerNameLanguage, setNewCustomerNameLanguage] = useState('ta');
+  const [newCustomerNameDraft, setNewCustomerNameDraft] = useState('');
+  const [newCustomerNameSuggestions, setNewCustomerNameSuggestions] = useState([]);
+  const [newCustomerAddressLanguage, setNewCustomerAddressLanguage] = useState('ta');
+  const [newCustomerAddressDraft, setNewCustomerAddressDraft] = useState('');
+  const [nomineeNameLanguage, setNomineeNameLanguage] = useState('ta');
+  const [nomineeNameDraft, setNomineeNameDraft] = useState('');
+  const [nomineeNameSuggestions, setNomineeNameSuggestions] = useState([]);
+  const [nomineeAddressLanguage, setNomineeAddressLanguage] = useState('ta');
+  const [nomineeAddressDraft, setNomineeAddressDraft] = useState('');
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
@@ -495,6 +506,15 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
       (a) => a.refId === loan.id && a.type === 'Disbursement'
     );
     setEditingLoanId(loan.id);
+    setNomineeNameLanguage(
+      Object.entries(NAME_SCRIPT_MAPS).find(([, script]) => script.range.test(loan.nominee?.name || ''))?.[0] || 'en'
+    );
+    setNomineeNameDraft('');
+    setNomineeNameSuggestions([]);
+    setNomineeAddressLanguage(
+      Object.entries(NAME_SCRIPT_MAPS).find(([, script]) => script.range.test(loan.nominee?.address || ''))?.[0] || 'en'
+    );
+    setNomineeAddressDraft('');
     setCustLookupQuery('');
     setBlacklistOverrideAck(true);
     setFormError('');
@@ -984,6 +1004,16 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
         primaryActionLabel={t('create')}
         onPrimaryAction={() => {
           setEditingLoanId(null);
+          setNewCustomerNameLanguage('ta');
+          setNewCustomerNameDraft('');
+          setNewCustomerNameSuggestions([]);
+          setNewCustomerAddressLanguage('ta');
+          setNewCustomerAddressDraft('');
+          setNomineeNameLanguage('ta');
+          setNomineeNameDraft('');
+          setNomineeNameSuggestions([]);
+          setNomineeAddressLanguage('ta');
+          setNomineeAddressDraft('');
           setForm({ ...initialForm, customerId: state.customers[0]?.id || '' });
           setCustLookupQuery('');
           setBlacklistOverrideAck(false);
@@ -1127,6 +1157,16 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
             actionLabel="Create Loan"
             onAction={() => {
               setEditingLoanId(null);
+              setNewCustomerNameLanguage('ta');
+              setNewCustomerNameDraft('');
+              setNewCustomerNameSuggestions([]);
+              setNewCustomerAddressLanguage('ta');
+              setNewCustomerAddressDraft('');
+              setNomineeNameLanguage('ta');
+              setNomineeNameDraft('');
+              setNomineeNameSuggestions([]);
+              setNomineeAddressLanguage('ta');
+              setNomineeAddressDraft('');
               setForm({ ...initialForm, customerId: state.customers[0]?.id || '' });
               setCustLookupQuery('');
               setBlacklistOverrideAck(false);
@@ -1724,15 +1764,122 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-medium text-slate-700 mb-1">Full Name *</label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label htmlFor="loan-new-customer-name" className="font-medium text-slate-700">Full Name *</label>
+                        <select
+                          aria-label="New customer name language"
+                          value={newCustomerNameLanguage}
+                          onChange={(e) => {
+                            const nextLanguage = e.target.value;
+                            const sourceName = newCustomerNameDraft || form.newCustomer.name;
+                            setNewCustomerNameLanguage(nextLanguage);
+                            setNewCustomerNameSuggestions([]);
+                            setNewCustomerNameDraft(sourceName);
+                            setForm((prev) => ({
+                              ...prev,
+                              newCustomer: {
+                                ...prev.newCustomer,
+                                name: NAME_SCRIPT_MAPS[nextLanguage]
+                                  ? transliterateName(sourceName, nextLanguage)
+                                  : sourceName,
+                              },
+                            }));
+                          }}
+                          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+                        >
+                          <option value="ta">தமிழ்</option>
+                          <option value="ml">മലയാളം</option>
+                          <option value="hi">हिन्दी</option>
+                          <option value="kn">ಕನ್ನಡ</option>
+                          <option value="te">తెలుగు</option>
+                          <option value="en">English</option>
+                        </select>
+                      </div>
                       <input
+                        id="loan-new-customer-name"
                         type="text"
+                        lang={newCustomerNameLanguage}
                         value={form.newCustomer.name}
-                        onChange={(e) =>
-                          setForm({ ...form, newCustomer: { ...form.newCustomer, name: e.target.value } })
-                        }
+                        onChange={(e) => {
+                          const inputValue = e.target.value;
+                          setNewCustomerNameDraft(inputValue);
+                          setForm((prev) => ({
+                            ...prev,
+                            newCustomer: {
+                              ...prev.newCustomer,
+                              name: NAME_SCRIPT_MAPS[newCustomerNameLanguage]
+                                ? transliterateName(inputValue, newCustomerNameLanguage)
+                                : inputValue,
+                            },
+                          }));
+                          setNewCustomerNameSuggestions([]);
+                        }}
+                        onKeyDown={(e) => {
+                          if (!NAME_SCRIPT_MAPS[newCustomerNameLanguage]) return;
+                          if (e.key === 'Backspace' || e.key === 'Delete') {
+                            e.preventDefault();
+                            const nextSource = e.ctrlKey || e.metaKey ? '' : newCustomerNameDraft.slice(0, -1);
+                            setNewCustomerNameDraft(nextSource);
+                            setForm((prev) => ({
+                              ...prev,
+                              newCustomer: { ...prev.newCustomer, name: transliterateName(nextSource, newCustomerNameLanguage) },
+                            }));
+                            setNewCustomerNameSuggestions([]);
+                          } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                            e.preventDefault();
+                            const nextSource = `${newCustomerNameDraft}${e.key}`;
+                            setNewCustomerNameDraft(nextSource);
+                            setForm((prev) => ({
+                              ...prev,
+                              newCustomer: { ...prev.newCustomer, name: transliterateName(nextSource, newCustomerNameLanguage) },
+                            }));
+                            setNewCustomerNameSuggestions([]);
+                          }
+                        }}
+                        onPaste={(e) => {
+                          if (!NAME_SCRIPT_MAPS[newCustomerNameLanguage]) return;
+                          e.preventDefault();
+                          const nextSource = `${newCustomerNameDraft}${e.clipboardData.getData('text')}`;
+                          setNewCustomerNameDraft(nextSource);
+                          setForm((prev) => ({
+                            ...prev,
+                            newCustomer: { ...prev.newCustomer, name: transliterateName(nextSource, newCustomerNameLanguage) },
+                          }));
+                          setNewCustomerNameSuggestions([]);
+                        }}
+                        onBlur={() => {
+                          if (NAME_SCRIPT_MAPS[newCustomerNameLanguage]) {
+                            setNewCustomerNameSuggestions(
+                              getNameSuggestions(newCustomerNameDraft, form.newCustomer.name, newCustomerNameLanguage)
+                            );
+                          }
+                        }}
                         className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                       />
+                      {NAME_SCRIPT_MAPS[newCustomerNameLanguage] && (
+                        <p className="mt-1 text-xs text-slate-500">English letters type pannumbodhe selected language script-la varum. Save panna munnadi spelling check pannunga.</p>
+                      )}
+                      {newCustomerNameSuggestions.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Name spelling suggestions">
+                          <span className="text-xs text-slate-500">Suggested spellings:</span>
+                          {newCustomerNameSuggestions.map((suggestion) => (
+                            <button
+                              key={suggestion}
+                              type="button"
+                              onClick={() => {
+                                setForm((prev) => ({
+                                  ...prev,
+                                  newCustomer: { ...prev.newCustomer, name: suggestion },
+                                }));
+                                setNewCustomerNameSuggestions([]);
+                              }}
+                              className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 hover:bg-blue-100"
+                            >
+                              {suggestion}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label className="block font-medium text-slate-700 mb-1">Mobile (10-digit) *</label>
@@ -1796,15 +1943,89 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
                     </div>
                   </div>
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">Address *</label>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label htmlFor="loan-new-customer-address" className="font-medium text-slate-700">Address *</label>
+                      <select
+                        aria-label="New customer address language"
+                        value={newCustomerAddressLanguage}
+                        onChange={(e) => {
+                          const nextLanguage = e.target.value;
+                          const sourceAddress = newCustomerAddressDraft || form.newCustomer.address;
+                          setNewCustomerAddressLanguage(nextLanguage);
+                          setNewCustomerAddressDraft(sourceAddress);
+                          setForm((prev) => ({
+                            ...prev,
+                            newCustomer: {
+                              ...prev.newCustomer,
+                              address: NAME_SCRIPT_MAPS[nextLanguage]
+                                ? transliterateName(sourceAddress, nextLanguage)
+                                : sourceAddress,
+                            },
+                          }));
+                        }}
+                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+                      >
+                        <option value="ta">தமிழ்</option>
+                        <option value="ml">മലയാളം</option>
+                        <option value="hi">हिन्दी</option>
+                        <option value="kn">ಕನ್ನಡ</option>
+                        <option value="te">తెలుగు</option>
+                        <option value="en">English</option>
+                      </select>
+                    </div>
                     <input
+                      id="loan-new-customer-address"
                       type="text"
+                      lang={newCustomerAddressLanguage}
                       value={form.newCustomer.address}
-                      onChange={(e) =>
-                        setForm({ ...form, newCustomer: { ...form.newCustomer, address: e.target.value } })
-                      }
+                      onChange={(e) => {
+                        const inputValue = e.target.value;
+                        setNewCustomerAddressDraft(inputValue);
+                        setForm((prev) => ({
+                          ...prev,
+                          newCustomer: {
+                            ...prev.newCustomer,
+                            address: NAME_SCRIPT_MAPS[newCustomerAddressLanguage]
+                              ? transliterateName(inputValue, newCustomerAddressLanguage)
+                              : inputValue,
+                          },
+                        }));
+                      }}
+                      onKeyDown={(e) => {
+                        if (!NAME_SCRIPT_MAPS[newCustomerAddressLanguage]) return;
+                        if (e.key === 'Backspace' || e.key === 'Delete') {
+                          e.preventDefault();
+                          const nextSource = e.ctrlKey || e.metaKey ? '' : newCustomerAddressDraft.slice(0, -1);
+                          setNewCustomerAddressDraft(nextSource);
+                          setForm((prev) => ({
+                            ...prev,
+                            newCustomer: { ...prev.newCustomer, address: transliterateName(nextSource, newCustomerAddressLanguage) },
+                          }));
+                        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                          e.preventDefault();
+                          const nextSource = `${newCustomerAddressDraft}${e.key}`;
+                          setNewCustomerAddressDraft(nextSource);
+                          setForm((prev) => ({
+                            ...prev,
+                            newCustomer: { ...prev.newCustomer, address: transliterateName(nextSource, newCustomerAddressLanguage) },
+                          }));
+                        }
+                      }}
+                      onPaste={(e) => {
+                        if (!NAME_SCRIPT_MAPS[newCustomerAddressLanguage]) return;
+                        e.preventDefault();
+                        const nextSource = `${newCustomerAddressDraft}${e.clipboardData.getData('text')}`;
+                        setNewCustomerAddressDraft(nextSource);
+                        setForm((prev) => ({
+                          ...prev,
+                          newCustomer: { ...prev.newCustomer, address: transliterateName(nextSource, newCustomerAddressLanguage) },
+                        }));
+                      }}
                       className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                     />
+                    {NAME_SCRIPT_MAPS[newCustomerAddressLanguage] && (
+                      <p className="mt-1 text-xs text-slate-500">English letters type pannumbodhe selected language script-la varum. Address-ai save panna munnadi check pannunga.</p>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
                     <div>
@@ -2180,17 +2401,121 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Nominee Name *</label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label htmlFor="loan-nominee-name" className="font-medium text-slate-700">Nominee Name *</label>
+                    <select
+                      aria-label="Nominee name language"
+                      value={nomineeNameLanguage}
+                      onChange={(e) => {
+                        const nextLanguage = e.target.value;
+                        const sourceName = nomineeNameDraft || form.nominee.name;
+                        setNomineeNameLanguage(nextLanguage);
+                        setNomineeNameDraft(sourceName);
+                        setNomineeNameSuggestions([]);
+                        setForm((prev) => ({
+                          ...prev,
+                          nominee: {
+                            ...prev.nominee,
+                            name: NAME_SCRIPT_MAPS[nextLanguage]
+                              ? transliterateName(sourceName, nextLanguage)
+                              : sourceName,
+                          },
+                        }));
+                      }}
+                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+                    >
+                      <option value="ta">தமிழ்</option>
+                      <option value="ml">മലയാളം</option>
+                      <option value="hi">हिन्दी</option>
+                      <option value="kn">ಕನ್ನಡ</option>
+                      <option value="te">తెలుగు</option>
+                      <option value="en">English</option>
+                    </select>
+                  </div>
                   <input
+                    id="loan-nominee-name"
                     type="text"
                     required
+                    lang={nomineeNameLanguage}
                     value={form.nominee.name}
-                    onChange={(e) =>
-                      setForm({ ...form, nominee: { ...form.nominee, name: e.target.value } })
-                    }
+                    onChange={(e) => {
+                      const inputValue = e.target.value;
+                      setNomineeNameDraft(inputValue);
+                      setForm((prev) => ({
+                        ...prev,
+                        nominee: {
+                          ...prev.nominee,
+                          name: NAME_SCRIPT_MAPS[nomineeNameLanguage]
+                            ? transliterateName(inputValue, nomineeNameLanguage)
+                            : inputValue,
+                        },
+                      }));
+                      setNomineeNameSuggestions([]);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!NAME_SCRIPT_MAPS[nomineeNameLanguage]) return;
+                      if (e.key === 'Backspace' || e.key === 'Delete') {
+                        e.preventDefault();
+                        const nextSource = e.ctrlKey || e.metaKey ? '' : nomineeNameDraft.slice(0, -1);
+                        setNomineeNameDraft(nextSource);
+                        setForm((prev) => ({
+                          ...prev,
+                          nominee: { ...prev.nominee, name: transliterateName(nextSource, nomineeNameLanguage) },
+                        }));
+                        setNomineeNameSuggestions([]);
+                      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                        e.preventDefault();
+                        const nextSource = `${nomineeNameDraft}${e.key}`;
+                        setNomineeNameDraft(nextSource);
+                        setForm((prev) => ({
+                          ...prev,
+                          nominee: { ...prev.nominee, name: transliterateName(nextSource, nomineeNameLanguage) },
+                        }));
+                        setNomineeNameSuggestions([]);
+                      }
+                    }}
+                    onPaste={(e) => {
+                      if (!NAME_SCRIPT_MAPS[nomineeNameLanguage]) return;
+                      e.preventDefault();
+                      const nextSource = `${nomineeNameDraft}${e.clipboardData.getData('text')}`;
+                      setNomineeNameDraft(nextSource);
+                      setForm((prev) => ({
+                        ...prev,
+                        nominee: { ...prev.nominee, name: transliterateName(nextSource, nomineeNameLanguage) },
+                      }));
+                      setNomineeNameSuggestions([]);
+                    }}
+                    onBlur={() => {
+                      if (NAME_SCRIPT_MAPS[nomineeNameLanguage]) {
+                        setNomineeNameSuggestions(
+                          getNameSuggestions(nomineeNameDraft, form.nominee.name, nomineeNameLanguage)
+                        );
+                      }
+                    }}
                     placeholder="Full name of nominee"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                   />
+                  {NAME_SCRIPT_MAPS[nomineeNameLanguage] && (
+                    <p className="mt-1 text-xs text-slate-500">English letters type pannumbodhe selected language script-la varum.</p>
+                  )}
+                  {nomineeNameSuggestions.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Nominee name spelling suggestions">
+                      <span className="text-xs text-slate-500">Suggested spellings:</span>
+                      {nomineeNameSuggestions.map((suggestion) => (
+                        <button
+                          key={suggestion}
+                          type="button"
+                          onClick={() => {
+                            setForm((prev) => ({ ...prev, nominee: { ...prev.nominee, name: suggestion } }));
+                            setNomineeNameSuggestions([]);
+                          }}
+                          className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 hover:bg-blue-100"
+                        >
+                          {suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Relationship</label>
@@ -2241,15 +2566,89 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
                 </div>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Nominee Address</label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label htmlFor="loan-nominee-address" className="font-medium text-slate-700">Nominee Address</label>
+                  <select
+                    aria-label="Nominee address language"
+                    value={nomineeAddressLanguage}
+                    onChange={(e) => {
+                      const nextLanguage = e.target.value;
+                      const sourceAddress = nomineeAddressDraft || form.nominee.address;
+                      setNomineeAddressLanguage(nextLanguage);
+                      setNomineeAddressDraft(sourceAddress);
+                      setForm((prev) => ({
+                        ...prev,
+                        nominee: {
+                          ...prev.nominee,
+                          address: NAME_SCRIPT_MAPS[nextLanguage]
+                            ? transliterateName(sourceAddress, nextLanguage)
+                            : sourceAddress,
+                        },
+                      }));
+                    }}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+                  >
+                    <option value="ta">தமிழ்</option>
+                    <option value="ml">മലയാളം</option>
+                    <option value="hi">हिन्दी</option>
+                    <option value="kn">ಕನ್ನಡ</option>
+                    <option value="te">తెలుగు</option>
+                    <option value="en">English</option>
+                  </select>
+                </div>
                 <input
+                  id="loan-nominee-address"
                   type="text"
+                  lang={nomineeAddressLanguage}
                   value={form.nominee.address}
-                  onChange={(e) =>
-                    setForm({ ...form, nominee: { ...form.nominee, address: e.target.value } })
-                  }
+                  onChange={(e) => {
+                    const inputValue = e.target.value;
+                    setNomineeAddressDraft(inputValue);
+                    setForm((prev) => ({
+                      ...prev,
+                      nominee: {
+                        ...prev.nominee,
+                        address: NAME_SCRIPT_MAPS[nomineeAddressLanguage]
+                          ? transliterateName(inputValue, nomineeAddressLanguage)
+                          : inputValue,
+                      },
+                    }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (!NAME_SCRIPT_MAPS[nomineeAddressLanguage]) return;
+                    if (e.key === 'Backspace' || e.key === 'Delete') {
+                      e.preventDefault();
+                      const nextSource = e.ctrlKey || e.metaKey ? '' : nomineeAddressDraft.slice(0, -1);
+                      setNomineeAddressDraft(nextSource);
+                      setForm((prev) => ({
+                        ...prev,
+                        nominee: { ...prev.nominee, address: transliterateName(nextSource, nomineeAddressLanguage) },
+                      }));
+                    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                      e.preventDefault();
+                      const nextSource = `${nomineeAddressDraft}${e.key}`;
+                      setNomineeAddressDraft(nextSource);
+                      setForm((prev) => ({
+                        ...prev,
+                        nominee: { ...prev.nominee, address: transliterateName(nextSource, nomineeAddressLanguage) },
+                      }));
+                    }
+                  }}
+                  onPaste={(e) => {
+                    if (!NAME_SCRIPT_MAPS[nomineeAddressLanguage]) return;
+                    e.preventDefault();
+                    const nextSource = `${nomineeAddressDraft}${e.clipboardData.getData('text')}`;
+                    setNomineeAddressDraft(nextSource);
+                    setForm((prev) => ({
+                      ...prev,
+                      nominee: { ...prev.nominee, address: transliterateName(nextSource, nomineeAddressLanguage) },
+                    }));
+                  }}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 />
+                {NAME_SCRIPT_MAPS[nomineeAddressLanguage] && (
+                  <p className="mt-1 text-xs text-slate-500">English letters type pannumbodhe selected language script-la varum.</p>
+                )}
               </div>
             </div>
 
@@ -3260,7 +3659,7 @@ export function LoanEntryPage({ onQuickCollect, onOpenPassbookQR }) {
                 type="password"
                 value={voidPin}
                 onChange={(e) => setVoidPin(e.target.value)}
-                placeholder="Default PIN: 9999"
+                placeholder="Enter manager PIN"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono-num"
               />
             </div>

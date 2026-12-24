@@ -2,9 +2,10 @@
 import { buildInitialSeedData } from '../utils/seedData.js';
 import { LOAN_TYPES, normalizePenaltyRule } from '../utils/loanCalculator.js';
 
-const STORAGE_KEY = 'vasool360_state_v4';
-const AUTH_KEY = 'vasool360_auth_v3';
+const STORAGE_KEY = 'vasool360_state_v5';
+const AUTH_KEY = 'vasool360_auth_session_v1';
 const LEGACY_STORAGE_KEYS = [
+  'vasool360_state_v4',
   'vasool360_state',
   'vasool360_state_v1',
   'vasool360_state_v2',
@@ -12,6 +13,7 @@ const LEGACY_STORAGE_KEYS = [
   'vasool360_auth',
   'vasool360_auth_v1',
   'vasool360_auth_v2',
+  'vasool360_auth_v3',
 ];
 
 const ACTIVE_STORAGE_KEYS = new Set([
@@ -102,21 +104,6 @@ async function loadStateFromIDB() {
     });
   } catch {
     return null;
-  }
-}
-
-async function clearStateInIDB() {
-  try {
-    const db = await openStateDB();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.delete(IDB_KEY);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    // Ignore
   }
 }
 
@@ -405,16 +392,9 @@ export const apiLayer = {
     };
   },
 
-  resetToDemo() {
-    const seed = buildInitialSeedData();
-    clearStateInIDB();
-    writeLocalStorageSafe(seed);
-    return seed;
-  },
-
   loadAuth() {
     try {
-      const raw = localStorage.getItem(AUTH_KEY);
+      const raw = sessionStorage.getItem(AUTH_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -424,9 +404,9 @@ export const apiLayer = {
   saveAuth(user) {
     try {
       if (user) {
-        localStorage.setItem(AUTH_KEY, JSON.stringify(user));
+        sessionStorage.setItem(AUTH_KEY, JSON.stringify(user));
       } else {
-        localStorage.removeItem(AUTH_KEY);
+        sessionStorage.removeItem(AUTH_KEY);
       }
     } catch (err) {
       console.warn('Failed to save auth session:', err?.name || err);

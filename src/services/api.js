@@ -1,11 +1,24 @@
 import axios from 'axios';
 
 // Security: Keep JWT strictly in JS runtime memory — never write raw tokens to localStorage
-let inMemoryToken = '';
+const TOKEN_KEY = 'vasool360_session_token_v1';
+let inMemoryToken = (() => {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+})();
 let unauthorizedHandler = null;
 
 export function setAuthToken(token) {
   inMemoryToken = token ? String(token) : '';
+  try {
+    if (inMemoryToken) sessionStorage.setItem(TOKEN_KEY, inMemoryToken);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Keep the active in-memory session if browser storage is unavailable.
+  }
 }
 
 export function getAuthToken() {
@@ -14,6 +27,11 @@ export function getAuthToken() {
 
 export function clearAuthToken() {
   inMemoryToken = '';
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Ignore unavailable browser storage.
+  }
 }
 
 export function registerUnauthorizedHandler(fn) {
@@ -247,10 +265,6 @@ export const api = {
   },
   async updateAuditLock(payload) {
     const { data } = await http.put('/settings/audit-lock', payload);
-    return data;
-  },
-  async resetDemo() {
-    const { data } = await http.post('/settings/reset-demo');
     return data;
   },
 };

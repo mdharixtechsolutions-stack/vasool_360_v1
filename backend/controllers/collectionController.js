@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { isMysqlConnected, getMemoryStore, getPool, withTransaction } from '../config/db.js';
 import { addDaysISO, formatINR, formatNextCode, getTodayISO } from '../../src/utils/formatters.js';
 import {
@@ -678,6 +679,33 @@ export async function voidCollectionHandler(req, res, next) {
           err.statusCode = 404;
           throw err;
         }
+        const [settingsRows] = await connOrStore.execute(
+          'SELECT maker_checker_config FROM company_settings WHERE id = 1 LIMIT 1'
+        );
+        const makerChecker = typeof settingsRows[0]?.maker_checker_config === 'string'
+          ? JSON.parse(settingsRows[0].maker_checker_config)
+          : settingsRows[0]?.maker_checker_config || {};
+        const configuredPin = String(makerChecker.managerApprovalPin || '');
+        const needsApproval = makerChecker.requireVoidApproval !== false;
+        const pinAuthorized = configuredPin && String(managerPin) === configuredPin;
+        if (req.user?.role !== 'SuperAdmin' && needsApproval && !pinAuthorized) {
+          const approvalId = `VOID-${randomBytes(9).toString('hex')}`;
+          await connOrStore.execute(
+            `INSERT INTO approvals (id, type, ref_id, branch_id, payload, amount, summary, status, requested_by, requested_at)
+             VALUES (?, 'VoidReceipt', ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
+            [
+              approvalId,
+              id,
+              rcp.branch_id,
+              JSON.stringify({ receiptId: id, reason }),
+              Number(rcp.paid_amount || 0) + Number(rcp.penalty_amount || 0),
+              `Void receipt ${id}: ${reason}`,
+              req.user?.name || 'Staff',
+              getTodayISO(),
+            ]
+          );
+          return { queued: true, approvalId, receiptId: id };
+        }
         await connOrStore.execute('UPDATE collections SET is_void = 1, void_reason = ? WHERE id = ?', [
           reason,
           id,
@@ -705,8 +733,9 @@ export async function voidCollectionHandler(req, res, next) {
         err.statusCode = 404;
         throw err;
       }
-      const mcPin = store.settings?.makerChecker?.managerApprovalPin || '9999';
-      if (req.user?.role !== 'SuperAdmin' && String(managerPin) !== String(mcPin)) {
+      const mcPin = String(store.settings?.makerChecker?.managerApprovalPin || '');
+      const needsApproval = store.settings?.makerChecker?.requireVoidApproval !== false;
+      if (req.user?.role !== 'SuperAdmin' && needsApproval && (!mcPin || String(managerPin) !== mcPin)) {
         const mcId = formatNextCode('MC-', store.makerCheckerApprovals || [], 'id', 4);
         const item = {
           id: mcId,

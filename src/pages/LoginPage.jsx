@@ -5,27 +5,16 @@ import {
   User,
   Eye,
   EyeOff,
-  Calendar,
-  CalendarDays,
-  CalendarRange,
-  Landmark,
-  Percent,
-  CheckCircle2,
-  ShieldCheck,
   Headphones,
   ArrowRight,
   Clock,
   IndianRupee,
   Users,
-  Smartphone,
-  Printer,
-  Laptop,
-  MapPin,
-  TrendingUp,
   Globe,
   Phone,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
+import loginBanner from '../../assets/login_banner.png';
 
 function HarixBrandHeader({ customLogo }) {
   return (
@@ -72,7 +61,7 @@ function isNowWithinWindow(nowHHMM, fromHHMM, toHHMM) {
 
 export function LoginPage() {
   const { state, login } = useApp();
-  const [branchId, setBranchId] = useState(state.branches[0]?.id || 'BR-01');
+  const [branchId, setBranchId] = useState(state.branches[0]?.id || '');
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('123');
   const [showPassword, setShowPassword] = useState(false);
@@ -139,84 +128,30 @@ export function LoginPage() {
     }
   };
 
-  const loanEngines = [
-    { title: 'Daily Collection', sub: 'Thandal / Flat', icon: Calendar, iconBg: 'bg-blue-50 text-[#1D4ED8]' },
-    { title: 'Weekly EMI', sub: 'Fixed Weekday', icon: CalendarDays, iconBg: 'bg-amber-50 text-[#D97706]' },
-    { title: 'Bi-Weekly EMI', sub: '14-Day Cycle', icon: CalendarRange, iconBg: 'bg-sky-50 text-[#0284C7]' },
-    { title: 'Monthly EMI', sub: 'Flat & Reducing', icon: Landmark, iconBg: 'bg-emerald-50 text-[#059669]' },
-    { title: 'Monthly Interest', sub: 'Open Principal', icon: Percent, iconBg: 'bg-orange-50 text-[#EA580C]' },
-  ];
-
-  const highlights = [
-    'Manage Collections Easily',
-    'Track EMI & Interest',
-    'Get Real-Time Reports',
-    'Grow Your Business Smarter',
-  ];
-
   return (
     <div
-      className="min-h-screen w-full flex flex-col justify-between relative overflow-hidden"
+      className="login-page relative flex min-h-dvh w-full flex-col justify-between overflow-x-hidden overflow-y-auto lg:h-dvh lg:min-h-0 lg:overflow-hidden"
       style={{
-        background: 'linear-gradient(135deg, #06133B 0%, #0B2268 46%, #1D4ED8 100%)',
+        backgroundColor: '#06133B',
       }}
     >
-      {/* Layered Financial & Product Background Canvas */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-[0.09]"
+        className="absolute inset-0 pointer-events-none bg-cover bg-center"
         style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.35) 1px, transparent 1px)',
-          backgroundSize: '44px 44px',
+          backgroundImage: `url(${loginBanner})`,
+          backgroundPosition: 'center 48%',
         }}
       />
-
-      {/* Ambient Royal Blue & Gold Radial Glows */}
-      <div
-        className="absolute -top-36 right-0 w-[520px] h-[520px] rounded-full pointer-events-none opacity-25 blur-3xl"
-        style={{ background: '#F59E0B' }}
-      />
-      <div
-        className="absolute -bottom-36 -left-24 w-[480px] h-[480px] rounded-full pointer-events-none opacity-20 blur-3xl"
-        style={{ background: '#38BDF8' }}
-      />
-
-      {/* Background Product Watermark Layer (Stacked Coins + Trend Curve) */}
-      <svg
-        viewBox="0 0 1200 700"
-        className="absolute inset-0 w-full h-full object-cover pointer-events-none opacity-15"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="bgChartGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#1D4ED8" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M0 560 C180 530, 260 440, 420 455 C560 470, 680 340, 840 315 C980 295, 1080 185, 1200 130 L1200 700 L0 700 Z"
-          fill="url(#bgChartGrad)"
-        />
-        <path
-          d="M0 560 C180 530, 260 440, 420 455 C560 470, 680 340, 840 315 C980 295, 1080 185, 1200 130"
-          stroke="#FCD34D"
-          strokeWidth="3"
-          fill="none"
-          strokeDasharray="8 8"
-        />
-      </svg>
-
-      {/* Dark Royal-Blue Contrast Overlay */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 22% 38%, rgba(7, 22, 69, 0.45) 0%, rgba(7, 22, 69, 0.72) 100%)',
+            'linear-gradient(90deg, rgba(4, 15, 42, 0.48) 0%, rgba(4, 15, 42, 0.26) 48%, rgba(4, 15, 42, 0.56) 100%), linear-gradient(180deg, rgba(4, 15, 42, 0.2) 0%, rgba(4, 15, 42, 0.1) 55%, rgba(4, 15, 42, 0.48) 100%)',
         }}
       />
 
       {/* Top Branding Bar */}
-      <header className="relative z-10 w-full px-4 sm:px-8 lg:px-12 pt-5 pb-2 flex flex-wrap items-center justify-between gap-3">
+      <header className="relative z-10 w-full px-4 sm:px-8 lg:px-12 pt-3 pb-1 flex flex-wrap items-center justify-between gap-2">
         <HarixBrandHeader customLogo={state.settings?.company?.logo} />
         <div className="hidden md:flex items-center gap-4 text-xs text-blue-100/90 font-medium bg-[#06143B]/65 backdrop-blur-md px-4 py-2 rounded-xl border border-white/15">
           <span className="inline-flex items-center gap-1.5">
@@ -232,171 +167,14 @@ export function LoginPage() {
       </header>
 
       {/* Main Split Content */}
-      <main className="relative z-10 flex-1 w-full px-4 sm:px-8 lg:px-12 py-5 flex items-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* Left Side: Royal Blue & Gold Product Showcase Canvas */}
-          <div className="lg:col-span-7 text-white space-y-5">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#06143B]/90 border border-amber-400/40 text-amber-300 text-xs sm:text-sm font-bold shadow-md">
-              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Smart Collection Management for Your Business</span>
-            </div>
-
-            <div>
-              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-tight text-white">
-                Complete Microfinance &amp; Collection Control
-              </h1>
-              <p className="text-[14.5px] sm:text-[15px] text-blue-100 mt-2.5 max-w-2xl leading-relaxed">
-                Unify web branch operations, React Native GPS beat routes, Bluetooth 54mm/80mm thermal receipt printing, and real-time double-entry accounting.
-              </p>
-            </div>
-
-            {/* 5 Crisp White Rounded Loan Engine Badges */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5">
-              {loanEngines.map((eng) => {
-                const Icon = eng.icon;
-                return (
-                  <div
-                    key={eng.title}
-                    className="bg-white/95 backdrop-blur-md rounded-2xl p-3 shadow-lg border border-white/70 text-slate-900 flex flex-col justify-between hover:-translate-y-0.5 transition-transform"
-                  >
-                    <div className={`w-9 h-9 rounded-xl ${eng.iconBg} flex items-center justify-center mb-2`}>
-                      <Icon className="w-4.5 h-4.5" />
-                    </div>
-                    <div>
-                      <div className="text-[13px] font-bold text-slate-900 leading-snug">{eng.title}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">{eng.sub}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Product Visual Ecosystem Strip: Laptop Dashboard + Mobile GPS Route + Thermal Printer + Stacked Coins */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 pt-1">
-              {/* 1. Laptop Dashboard Preview */}
-              <div className="bg-[#06143B]/80 backdrop-blur-md border border-white/20 rounded-2xl p-3 shadow-lg">
-                <div className="flex items-center justify-between text-[11px] font-bold text-blue-100 mb-2">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Laptop className="w-3.5 h-3.5 text-sky-300" />
-                    <span>Web Dashboard</span>
-                  </span>
-                  <span className="text-emerald-300 font-mono-num">LIVE</span>
-                </div>
-                <div className="bg-slate-900/90 border border-white/15 rounded-xl p-2 space-y-1.5">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="bg-white/10 rounded px-1.5 py-1">
-                      <div className="text-[9px] text-blue-200">Collected</div>
-                      <div className="text-[11px] font-mono-num font-bold text-emerald-300">₹1,42,800</div>
-                    </div>
-                    <div className="bg-white/10 rounded px-1.5 py-1">
-                      <div className="text-[9px] text-blue-200">Recovery</div>
-                      <div className="text-[11px] font-mono-num font-bold text-amber-300">96.4%</div>
-                    </div>
-                  </div>
-                  <div className="flex items-end gap-1 h-8 pt-1 px-0.5">
-                    <span className="flex-1 bg-sky-400/70 rounded-t h-4" />
-                    <span className="flex-1 bg-sky-400/85 rounded-t h-5" />
-                    <span className="flex-1 bg-emerald-400/85 rounded-t h-7" />
-                    <span className="flex-1 bg-amber-400 rounded-t h-8" />
-                    <span className="flex-1 bg-emerald-400 rounded-t h-6" />
-                  </div>
-                </div>
-              </div>
-
-              {/* 2. React Native Mobile GPS Route Preview */}
-              <div className="bg-[#06143B]/80 backdrop-blur-md border border-white/20 rounded-2xl p-3 shadow-lg">
-                <div className="flex items-center justify-between text-[11px] font-bold text-blue-100 mb-2">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Smartphone className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>Mobile GPS Route</span>
-                  </span>
-                  <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                </div>
-                <div className="bg-slate-900/90 border border-white/15 rounded-xl p-2 space-y-1.5 text-[10px] font-mono-num">
-                  <div className="flex items-center justify-between text-emerald-300">
-                    <span>1. T.Nagar Market</span>
-                    <span>Paid</span>
-                  </div>
-                  <div className="flex items-center justify-between text-amber-300">
-                    <span>2. Ranganathan St</span>
-                    <span>₹300</span>
-                  </div>
-                  <div className="flex items-center justify-between text-blue-200/80">
-                    <span>3. Pondy Bazaar</span>
-                    <span>0.4km</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Bluetooth 54mm / 80mm Thermal Receipt Printer */}
-              <div className="bg-[#06143B]/80 backdrop-blur-md border border-white/20 rounded-2xl p-3 shadow-lg">
-                <div className="flex items-center justify-between text-[11px] font-bold text-blue-100 mb-2">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Printer className="w-3.5 h-3.5 text-amber-300" />
-                    <span>54/80mm Bluetooth</span>
-                  </span>
-                  <span className="text-[10px] text-sky-300">BT 5.0</span>
-                </div>
-                <div className="bg-white rounded-lg p-2 text-slate-900 font-mono-num text-[9.5px] leading-tight border-b-2 border-dashed border-slate-400 shadow-inner">
-                  <div className="font-extrabold text-center text-[#0B1E5B]">VASOOL360 RECEIPT</div>
-                  <div className="flex justify-between mt-1">
-                    <span>RCP-0018</span>
-                    <span className="font-bold text-emerald-700">₹1,200</span>
-                  </div>
-                  <div className="text-[8.5px] text-slate-500 flex justify-between mt-0.5">
-                    <span>Due #4 Paid</span>
-                    <span>UPI</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4. Stacked ₹ Coins & Portfolio Growth */}
-              <div className="bg-[#06143B]/80 backdrop-blur-md border border-white/20 rounded-2xl p-3 shadow-lg flex flex-col justify-between">
-                <div className="flex items-center justify-between text-[11px] font-bold text-blue-100 mb-1.5">
-                  <span className="inline-flex items-center gap-1.5">
-                    <TrendingUp className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Capital Growth</span>
-                  </span>
-                  <span className="text-amber-300 font-mono-num">+28%</span>
-                </div>
-                <svg viewBox="0 0 130 58" className="w-full h-14" aria-hidden="true">
-                  {/* Stacked Gold ₹ Coins */}
-                  <ellipse cx="28" cy="49" rx="16" ry="4.5" fill="#B45309" />
-                  <rect x="12" y="40" width="32" height="9" fill="#D97706" />
-                  <ellipse cx="28" cy="40" rx="16" ry="4.5" fill="#F59E0B" />
-                  <rect x="12" y="31" width="32" height="9" fill="#D97706" />
-                  <ellipse cx="28" cy="31" rx="16" ry="4.5" fill="#FBBF24" />
-                  <rect x="12" y="22" width="32" height="9" fill="#F59E0B" />
-                  <ellipse cx="28" cy="22" rx="16" ry="4.5" fill="#FEF08A" />
-                  <text x="28" y="25" textAnchor="middle" fontSize="8" fontWeight="bold" fill="#92400E">₹</text>
-
-                  {/* Growth Bars & Arrow */}
-                  <rect x="58" y="35" width="11" height="17" rx="2" fill="#60A5FA" />
-                  <rect x="74" y="27" width="11" height="25" rx="2" fill="#38BDF8" />
-                  <rect x="90" y="18" width="11" height="34" rx="2" fill="#34D399" />
-                  <rect x="106" y="10" width="11" height="42" rx="2" fill="#FBBF24" />
-                  <path d="M58 29 L78 21 L94 13 L115 5" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" fill="none" />
-                </svg>
-              </div>
-            </div>
-
-            {/* 4 Gold Checkmark Highlights */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 pt-1">
-              {highlights.map((item) => (
-                <div key={item} className="flex items-center gap-2 text-[13.5px] font-semibold text-white">
-                  <CheckCircle2 className="w-4.5 h-4.5 text-amber-400 shrink-0" />
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
+      <main className="relative z-10 flex-1 w-full px-4 sm:px-8 lg:px-12 py-4 sm:py-5 lg:py-2 flex items-center">
+        <div className="w-full flex justify-center lg:justify-end">
           {/* Right Side: True Glassmorphism Floating Login Card */}
           <div className="lg:col-span-5 flex justify-center lg:justify-end">
-            <div className="w-full max-w-md bg-white/80 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/60 p-6 sm:p-8 text-slate-900 relative">
+            <div className="w-full max-w-md bg-white/80 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/60 p-4 sm:p-6 text-slate-900 relative">
               {/* Top Circular Gold/Blue Users-Rupee Badge */}
-              <div className="flex flex-col items-center text-center mb-5">
-                <div className="w-15 h-15 rounded-full bg-gradient-to-br from-[#F59E0B] via-[#D97706] to-[#0B1E5B] p-0.5 shadow-lg mb-3">
+              <div className="flex flex-col items-center text-center mb-3">
+                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#F59E0B] via-[#D97706] to-[#0B1E5B] p-0.5 shadow-lg mb-2">
                   <div className="w-full h-full rounded-full bg-[#0B1E5B] flex items-center justify-center relative text-white">
                     <Users className="w-6 h-6 text-white" />
                     <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-400 text-[#0B1E5B] flex items-center justify-center font-extrabold text-xs shadow">
@@ -430,7 +208,7 @@ export function LoginPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-3">
                 <div>
                   <label className="block text-[13.5px] font-bold text-slate-700 mb-1.5">Username</label>
                   <div className="relative">
@@ -478,11 +256,15 @@ export function LoginPage() {
                       onChange={(e) => setBranchId(e.target.value)}
                       className="w-full pl-10 pr-3.5 py-2.5 text-[14.5px] bg-white/80 border border-slate-200/90 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-[#0B1E5B]"
                     >
-                      {state.branches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name} ({b.code})
-                        </option>
-                      ))}
+                      {state.branches.length === 0 ? (
+                        <option value="" disabled>No branch configured — run npm run setup:admin</option>
+                      ) : (
+                        state.branches.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name} ({b.code})
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                 </div>
@@ -520,21 +302,13 @@ export function LoginPage() {
                 </button>
               </form>
 
-              <div className="mt-5 pt-4 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                <span>
-                  SuperAdmin: <strong className="font-mono-num text-slate-900">admin / 123</strong>
-                </span>
-                <span>
-                  Staff: <strong className="font-mono-num text-slate-900">praba / 123</strong>
-                </span>
-              </div>
             </div>
           </div>
         </div>
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 w-full px-4 sm:px-8 lg:px-12 py-3.5 border-t border-white/15 bg-slate-950/30 text-xs sm:text-sm text-blue-100">
+      <footer className="relative z-10 w-full px-4 sm:px-8 lg:px-12 py-2 border-t border-white/15 bg-slate-950/30 text-xs sm:text-sm text-blue-100">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-5 font-medium">
             <span className="inline-flex items-center gap-1.5">

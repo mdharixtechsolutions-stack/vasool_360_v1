@@ -817,7 +817,7 @@ export function CollectionsPage({ preselectedLoanId, onClearPreselected, onOpenA
                 type="password"
                 value={voidPin}
                 onChange={(e) => setVoidPin(e.target.value)}
-                placeholder="Default PIN: 9999"
+                placeholder="Enter manager PIN"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono-num"
               />
             </div>

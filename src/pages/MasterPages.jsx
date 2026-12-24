@@ -17,6 +17,7 @@ import { useApp } from '../context/AppContext.jsx';
 import { ActionMenu, ActiveFilterBanner, EmptyState, Modal, PageHeader, StatusIndicator } from '../components/CommonUI.jsx';
 import { formatDateDisplay, formatINR, getTodayISO } from '../utils/formatters.js';
 import { doesLineMatchLoanType, LOAN_TYPES, normalizeLoanTypeFilter } from '../utils/loanCalculator.js';
+import { getNameSuggestions, NAME_SCRIPT_MAPS, transliterateName } from '../utils/nameTransliteration.js';
 
 export function BranchMasterPage() {
   const { state, addBranch, updateBranch, deleteBranch, t } = useApp();
@@ -24,6 +25,9 @@ export function BranchMasterPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [branchNameLanguage, setBranchNameLanguage] = useState('ta');
+  const [branchNameDraft, setBranchNameDraft] = useState('');
+  const [branchNameSuggestions, setBranchNameSuggestions] = useState([]);
   const [form, setForm] = useState({ name: '', code: '', address: '', contact: '', status: 'Active' });
 
   const filtered = useMemo(() => {
@@ -40,12 +44,19 @@ export function BranchMasterPage() {
 
   const openCreate = () => {
     setEditing(null);
+    setBranchNameLanguage('ta');
+    setBranchNameDraft('');
+    setBranchNameSuggestions([]);
     setForm({ name: '', code: '', address: '', contact: '', status: 'Active' });
     setModalOpen(true);
   };
 
   const openEdit = (branch) => {
     setEditing(branch);
+    const branchScript = Object.entries(NAME_SCRIPT_MAPS).find(([, script]) => script.range.test(branch.name || ''))?.[0];
+    setBranchNameLanguage(branchScript || 'en');
+    setBranchNameDraft(branch.name || '');
+    setBranchNameSuggestions([]);
     setForm({
       name: branch.name,
       code: branch.code,
@@ -158,8 +169,104 @@ export function BranchMasterPage() {
         <form id="branch-form" onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Branch Name *</label>
-              <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Salem Fairlands" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label htmlFor="branch-name" className="font-medium text-slate-700">Branch Name *</label>
+                <select
+                  aria-label="Branch name language"
+                  value={branchNameLanguage}
+                  onChange={(e) => {
+                    const nextLanguage = e.target.value;
+                    const sourceName = branchNameDraft || form.name;
+                    setBranchNameLanguage(nextLanguage);
+                    setBranchNameDraft(sourceName);
+                    setBranchNameSuggestions([]);
+                    setForm((prev) => ({
+                      ...prev,
+                      name: NAME_SCRIPT_MAPS[nextLanguage]
+                        ? transliterateName(sourceName, nextLanguage)
+                        : sourceName,
+                    }));
+                  }}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+                >
+                  <option value="ta">தமிழ்</option>
+                  <option value="ml">മലയാളം</option>
+                  <option value="hi">हिन्दी</option>
+                  <option value="kn">ಕನ್ನಡ</option>
+                  <option value="te">తెలుగు</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+              <input
+                id="branch-name"
+                type="text"
+                required
+                lang={branchNameLanguage}
+                value={form.name}
+                onChange={(e) => {
+                  const inputValue = e.target.value;
+                  setBranchNameDraft(inputValue);
+                  setForm((prev) => ({
+                    ...prev,
+                    name: NAME_SCRIPT_MAPS[branchNameLanguage]
+                      ? transliterateName(inputValue, branchNameLanguage)
+                      : inputValue,
+                  }));
+                  setBranchNameSuggestions([]);
+                }}
+                onKeyDown={(e) => {
+                  if (!NAME_SCRIPT_MAPS[branchNameLanguage]) return;
+                  if (e.key === 'Backspace' || e.key === 'Delete') {
+                    e.preventDefault();
+                    const nextSource = e.ctrlKey || e.metaKey ? '' : branchNameDraft.slice(0, -1);
+                    setBranchNameDraft(nextSource);
+                    setForm((prev) => ({ ...prev, name: transliterateName(nextSource, branchNameLanguage) }));
+                    setBranchNameSuggestions([]);
+                  } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    e.preventDefault();
+                    const nextSource = `${branchNameDraft}${e.key}`;
+                    setBranchNameDraft(nextSource);
+                    setForm((prev) => ({ ...prev, name: transliterateName(nextSource, branchNameLanguage) }));
+                    setBranchNameSuggestions([]);
+                  }
+                }}
+                onPaste={(e) => {
+                  if (!NAME_SCRIPT_MAPS[branchNameLanguage]) return;
+                  e.preventDefault();
+                  const nextSource = `${branchNameDraft}${e.clipboardData.getData('text')}`;
+                  setBranchNameDraft(nextSource);
+                  setForm((prev) => ({ ...prev, name: transliterateName(nextSource, branchNameLanguage) }));
+                  setBranchNameSuggestions([]);
+                }}
+                onBlur={() => {
+                  if (NAME_SCRIPT_MAPS[branchNameLanguage]) {
+                    setBranchNameSuggestions(getNameSuggestions(branchNameDraft, form.name, branchNameLanguage));
+                  }
+                }}
+                placeholder="e.g. Salem Fairlands"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+              />
+              {NAME_SCRIPT_MAPS[branchNameLanguage] && (
+                <p className="mt-1 text-xs text-slate-500">English letters type pannumbodhe selected language script-la varum. Save panna munnadi spelling check pannunga.</p>
+              )}
+              {branchNameSuggestions.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Branch name spelling suggestions">
+                  <span className="text-xs text-slate-500">Suggested spellings:</span>
+                  {branchNameSuggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, name: suggestion }));
+                        setBranchNameSuggestions([]);
+                      }}
+                      className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 hover:bg-blue-100"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Branch Code *</label>
@@ -196,6 +303,9 @@ export function LineMasterPage() {
   const [freqFilter, setFreqFilter] = useState('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [routeLanguage, setRouteLanguage] = useState('ta');
+  const [routeNameDraft, setRouteNameDraft] = useState('');
+  const [routeNameSuggestions, setRouteNameSuggestions] = useState([]);
 
   const enabledFrequencies = useMemo(() => {
     const freqs = [];
@@ -235,6 +345,9 @@ export function LineMasterPage() {
 
   const openCreate = () => {
     setEditing(null);
+    setRouteLanguage('ta');
+    setRouteNameDraft('');
+    setRouteNameSuggestions([]);
     setForm({
       name: '',
       branchId: state.branches[0]?.id || '',
@@ -247,6 +360,10 @@ export function LineMasterPage() {
 
   const openEdit = (line) => {
     setEditing(line);
+    const lineScript = Object.entries(NAME_SCRIPT_MAPS).find(([, script]) => script.range.test(line.name || ''))?.[0];
+    setRouteLanguage(lineScript || 'en');
+    setRouteNameDraft(line.name || '');
+    setRouteNameSuggestions([]);
     setForm({ name: line.name, branchId: line.branchId, frequency: line.frequency, staffId: line.staffId, status: line.status });
     setModalOpen(true);
   };
@@ -348,8 +465,104 @@ export function LineMasterPage() {
       >
         <form id="line-form" onSubmit={handleSave} className="space-y-4">
           <div>
-            <label className="block font-medium text-slate-700 mb-1">Line / Route Name *</label>
-            <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Mylapore Evening Daily" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="line-route-name" className="font-medium text-slate-700">Line / Route Name *</label>
+              <select
+                aria-label="Route name language"
+                value={routeLanguage}
+                onChange={(e) => {
+                  const nextLanguage = e.target.value;
+                  const sourceName = routeNameDraft || form.name;
+                  setRouteLanguage(nextLanguage);
+                  setRouteNameDraft(sourceName);
+                  setRouteNameSuggestions([]);
+                  setForm((prev) => ({
+                    ...prev,
+                    name: NAME_SCRIPT_MAPS[nextLanguage]
+                      ? transliterateName(sourceName, nextLanguage)
+                      : sourceName,
+                  }));
+                }}
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+              >
+                <option value="ta">தமிழ்</option>
+                <option value="ml">മലയാളം</option>
+                <option value="hi">हिन्दी</option>
+                <option value="kn">ಕನ್ನಡ</option>
+                <option value="te">తెలుగు</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+            <input
+              id="line-route-name"
+              type="text"
+              required
+              lang={routeLanguage}
+              value={form.name}
+              onChange={(e) => {
+                const inputValue = e.target.value;
+                setRouteNameDraft(inputValue);
+                setForm((prev) => ({
+                  ...prev,
+                  name: NAME_SCRIPT_MAPS[routeLanguage]
+                    ? transliterateName(inputValue, routeLanguage)
+                    : inputValue,
+                }));
+                setRouteNameSuggestions([]);
+              }}
+              onKeyDown={(e) => {
+                if (!NAME_SCRIPT_MAPS[routeLanguage]) return;
+                if (e.key === 'Backspace' || e.key === 'Delete') {
+                  e.preventDefault();
+                  const nextSource = e.ctrlKey || e.metaKey ? '' : routeNameDraft.slice(0, -1);
+                  setRouteNameDraft(nextSource);
+                  setForm((prev) => ({ ...prev, name: transliterateName(nextSource, routeLanguage) }));
+                  setRouteNameSuggestions([]);
+                } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                  e.preventDefault();
+                  const nextSource = `${routeNameDraft}${e.key}`;
+                  setRouteNameDraft(nextSource);
+                  setForm((prev) => ({ ...prev, name: transliterateName(nextSource, routeLanguage) }));
+                  setRouteNameSuggestions([]);
+                }
+              }}
+              onPaste={(e) => {
+                if (!NAME_SCRIPT_MAPS[routeLanguage]) return;
+                e.preventDefault();
+                const nextSource = `${routeNameDraft}${e.clipboardData.getData('text')}`;
+                setRouteNameDraft(nextSource);
+                setForm((prev) => ({ ...prev, name: transliterateName(nextSource, routeLanguage) }));
+                setRouteNameSuggestions([]);
+              }}
+              onBlur={() => {
+                if (NAME_SCRIPT_MAPS[routeLanguage]) {
+                  setRouteNameSuggestions(getNameSuggestions(routeNameDraft, form.name, routeLanguage));
+                }
+              }}
+              placeholder="e.g. Mylapore Evening Daily"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+            />
+            {NAME_SCRIPT_MAPS[routeLanguage] && (
+              <p className="mt-1 text-xs text-slate-500">English letters type pannumbodhe selected language script-la varum. Save panna munnadi spelling check pannunga.</p>
+            )}
+            {routeNameSuggestions.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Route name spelling suggestions">
+                <span className="text-xs text-slate-500">Suggested spellings:</span>
+                {routeNameSuggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => {
+                      setForm((prev) => ({ ...prev, name: suggestion }));
+                      setRouteNameSuggestions([]);
+                    }}
+                    className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 hover:bg-blue-100"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

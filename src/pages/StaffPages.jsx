@@ -3,6 +3,7 @@ import { Edit2, Trash2, Printer, Users, Plus, ShieldCheck, Clock } from 'lucide-
 import { useApp } from '../context/AppContext.jsx';
 import { ActionMenu, EmptyState, Modal, PageHeader, StatusIndicator } from '../components/CommonUI.jsx';
 import { formatDateDisplay, formatINR, getTodayISO } from '../utils/formatters.js';
+import { getNameSuggestions, NAME_SCRIPT_MAPS, transliterateName } from '../utils/nameTransliteration.js';
 
 const STAFF_ROLES = ['SuperAdmin', 'Manager', 'Office Staff', 'Collection Staff'];
 const PERM_ACTIONS = ['view', 'create', 'edit', 'delete', 'print'];
@@ -13,6 +14,9 @@ export function StaffMasterPage() {
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [staffNameLanguage, setStaffNameLanguage] = useState('ta');
+  const [staffNameDraft, setStaffNameDraft] = useState('');
+  const [staffNameSuggestions, setStaffNameSuggestions] = useState([]);
 
   const cloneRolePerms = (role) =>
     JSON.parse(JSON.stringify(state.rolePermissions?.[role] || state.rolePermissions?.['Collection Staff'] || {}));
@@ -45,12 +49,19 @@ export function StaffMasterPage() {
 
   const openCreate = () => {
     setEditing(null);
+    setStaffNameLanguage('ta');
+    setStaffNameDraft('');
+    setStaffNameSuggestions([]);
     setForm({ ...emptyForm, permissions: cloneRolePerms('Collection Staff') });
     setModalOpen(true);
   };
 
   const openEdit = (s) => {
     setEditing(s);
+    const staffScript = Object.entries(NAME_SCRIPT_MAPS).find(([, script]) => script.range.test(s.name || ''))?.[0];
+    setStaffNameLanguage(staffScript || 'en');
+    setStaffNameDraft(s.name || '');
+    setStaffNameSuggestions([]);
     setForm({
       ...emptyForm,
       ...s,
@@ -195,8 +206,103 @@ export function StaffMasterPage() {
           <div className="lg:col-span-5 space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Full Name *</label>
-                <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label htmlFor="staff-full-name" className="font-medium text-slate-700">Full Name *</label>
+                  <select
+                    aria-label="Staff name language"
+                    value={staffNameLanguage}
+                    onChange={(e) => {
+                      const nextLanguage = e.target.value;
+                      const sourceName = staffNameDraft || form.name;
+                      setStaffNameLanguage(nextLanguage);
+                      setStaffNameDraft(sourceName);
+                      setStaffNameSuggestions([]);
+                      setForm((prev) => ({
+                        ...prev,
+                        name: NAME_SCRIPT_MAPS[nextLanguage]
+                          ? transliterateName(sourceName, nextLanguage)
+                          : sourceName,
+                      }));
+                    }}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+                  >
+                    <option value="ta">தமிழ்</option>
+                    <option value="ml">മലയാളം</option>
+                    <option value="hi">हिन्दी</option>
+                    <option value="kn">ಕನ್ನಡ</option>
+                    <option value="te">తెలుగు</option>
+                    <option value="en">English</option>
+                  </select>
+                </div>
+                <input
+                  id="staff-full-name"
+                  type="text"
+                  required
+                  lang={staffNameLanguage}
+                  value={form.name}
+                  onChange={(e) => {
+                    const inputValue = e.target.value;
+                    setStaffNameDraft(inputValue);
+                    setForm((prev) => ({
+                      ...prev,
+                      name: NAME_SCRIPT_MAPS[staffNameLanguage]
+                        ? transliterateName(inputValue, staffNameLanguage)
+                        : inputValue,
+                    }));
+                    setStaffNameSuggestions([]);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!NAME_SCRIPT_MAPS[staffNameLanguage]) return;
+                    if (e.key === 'Backspace' || e.key === 'Delete') {
+                      e.preventDefault();
+                      const nextSource = e.ctrlKey || e.metaKey ? '' : staffNameDraft.slice(0, -1);
+                      setStaffNameDraft(nextSource);
+                      setForm((prev) => ({ ...prev, name: transliterateName(nextSource, staffNameLanguage) }));
+                      setStaffNameSuggestions([]);
+                    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                      e.preventDefault();
+                      const nextSource = `${staffNameDraft}${e.key}`;
+                      setStaffNameDraft(nextSource);
+                      setForm((prev) => ({ ...prev, name: transliterateName(nextSource, staffNameLanguage) }));
+                      setStaffNameSuggestions([]);
+                    }
+                  }}
+                  onPaste={(e) => {
+                    if (!NAME_SCRIPT_MAPS[staffNameLanguage]) return;
+                    e.preventDefault();
+                    const nextSource = `${staffNameDraft}${e.clipboardData.getData('text')}`;
+                    setStaffNameDraft(nextSource);
+                    setForm((prev) => ({ ...prev, name: transliterateName(nextSource, staffNameLanguage) }));
+                    setStaffNameSuggestions([]);
+                  }}
+                  onBlur={() => {
+                    if (NAME_SCRIPT_MAPS[staffNameLanguage]) {
+                      setStaffNameSuggestions(getNameSuggestions(staffNameDraft, form.name, staffNameLanguage));
+                    }
+                  }}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                />
+                {NAME_SCRIPT_MAPS[staffNameLanguage] && (
+                  <p className="mt-1 text-xs text-slate-500">English letters type pannumbodhe selected language script-la varum. Save panna munnadi spelling check pannunga.</p>
+                )}
+                {staffNameSuggestions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Staff name spelling suggestions">
+                    <span className="text-xs text-slate-500">Suggested spellings:</span>
+                    {staffNameSuggestions.map((suggestion) => (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, name: suggestion }));
+                          setStaffNameSuggestions([]);
+                        }}
+                        className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 hover:bg-blue-100"
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Mobile *</label>

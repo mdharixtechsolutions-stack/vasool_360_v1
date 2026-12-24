@@ -254,8 +254,10 @@ router.get('/bootstrap', async (req, res, next) => {
             language: cs.language || 'en',
             enabledLoanTypes: parseJson(cs.enabled_loan_types, base.settings.enabledLoanTypes),
             prefixes: parseJson(cs.prefixes, base.settings.prefixes),
-            receipt: parseJson(cs.receipt_config, base.settings.receipt),
-            application: parseJson(cs.application_config, base.settings.application),
+            receipt: parseJson(cs.receipt_config, base.settings.receiptDesign),
+            application: parseJson(cs.application_config, base.settings.loanAppDesign),
+            receiptDesign: parseJson(cs.receipt_config, base.settings.receiptDesign),
+            loanAppDesign: parseJson(cs.application_config, base.settings.loanAppDesign),
             makerChecker: parseJson(cs.maker_checker_config, base.settings.makerChecker),
             deviceSecurity: parseJson(cs.device_security_config, base.settings.deviceSecurity),
             company: {

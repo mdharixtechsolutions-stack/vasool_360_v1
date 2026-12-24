@@ -14,7 +14,6 @@ import {
   Layers,
   MapPin,
   Plus,
-  RefreshCw,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -1668,11 +1667,10 @@ export function LoanSchemeBuilderPage() {
    5. BACKUP, RESTORE & SQL EXPORT CONSOLE (settings-backup)
    ========================================================================= */
 export function BackupRestorePage() {
-  const { state, restoreBackupState, resetDemoData, showToast, t } = useApp();
+  const { state, restoreBackupState, showToast, t } = useApp();
   const fileRef = useRef(null);
   const [parsedBackup, setParsedBackup] = useState(null);
   const [backupFileName, setBackupFileName] = useState('');
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   const inventory = [
     { label: 'Branches', count: (state.branches || []).length },
@@ -1743,11 +1741,11 @@ export function BackupRestorePage() {
     <div className="space-y-5">
       <PageHeader
         title={t('backupRestore')}
-        subtitle="Full JSON workspace backup/restore, MySQL/MariaDB .sql snapshot export, and demo reset controls"
+        subtitle="Full JSON workspace backup/restore and MySQL/MariaDB SQL snapshot export"
       />
 
       {/* Export Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="glass-panel rounded-xl p-5 space-y-3 flex flex-col justify-between">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 font-bold text-slate-900">
@@ -1788,25 +1786,6 @@ export function BackupRestorePage() {
           </button>
         </div>
 
-        <div className="glass-panel rounded-xl p-5 space-y-3 flex flex-col justify-between">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 font-bold text-slate-900">
-              <RotateCcw className="w-5 h-5 text-rose-600" />
-              <span>Reset Workspace to Demo</span>
-            </div>
-            <p className="text-xs text-slate-500">
-              Clear local edits and restore the initial Harix Microfin multi-branch sample dataset.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setResetConfirmOpen(true)}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg cursor-pointer"
-          >
-            <RefreshCw className="w-4 h-4" />
-            <span>Restore Demo Seed Data</span>
-          </button>
-        </div>
       </div>
 
       {/* Restore JSON Panel */}
@@ -1890,37 +1869,6 @@ export function BackupRestorePage() {
         </div>
       </div>
 
-      <Modal
-        open={resetConfirmOpen}
-        onClose={() => setResetConfirmOpen(false)}
-        title="Restore Demo Dataset?"
-        size="sm"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setResetConfirmOpen(false)}
-              className="px-4 py-2 text-[13.5px] font-medium text-slate-700 bg-white border border-slate-200 rounded-lg cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                resetDemoData();
-                setResetConfirmOpen(false);
-              }}
-              className="px-4 py-2 text-[13.5px] font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
-            >
-              Yes, Reset Workspace
-            </button>
-          </>
-        }
-      >
-        <p className="text-sm text-slate-600">
-          This replaces all current local records with the factory demo dataset. Download a JSON backup first if you want to keep your changes.
-        </p>
-      </Modal>
     </div>
   );
 }

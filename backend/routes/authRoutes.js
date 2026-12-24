@@ -65,6 +65,15 @@ router.post(
           [cleanUser]
         );
         found = rows[0] || null;
+        if (!found) {
+          const [[staffCount]] = await pool.execute('SELECT COUNT(*) AS count FROM staff_users');
+          if (Number(staffCount.count) === 0) {
+            return res.status(503).json({
+              ok: false,
+              error: 'No administrator is set up yet. Run npm run setup:admin and create your first branch.',
+            });
+          }
+        }
         if (!found || found.status !== 'Active' || !verifyPasswordScrypt(password, found.password_hash)) {
           await recordGeoLog(pool, {
             staffId: found?.id || null,

@@ -49,6 +49,29 @@
   }
 }
 
+@media (max-width: 639px) {
+  table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+
+  main {
+    min-width: 0;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 760px) {
+  .login-page {
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: auto;
+  }
+}
+
 /* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -70,6 +93,13 @@
 
 /* Print Styles */
 @media print {
+  table {
+    display: table !important;
+    width: 100% !important;
+    overflow: visible !important;
+    white-space: normal !important;
+  }
+
   body {
     background: #ffffff !important;
     background-image: none !important;

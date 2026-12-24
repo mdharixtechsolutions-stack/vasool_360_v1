@@ -42,6 +42,7 @@ import {
   validatePAN,
 } from '../utils/formatters.js';
 import { getLoanMetrics } from '../utils/loanCalculator.js';
+import { getNameSuggestions, NAME_SCRIPT_MAPS, transliterateName } from '../utils/nameTransliteration.js';
 
 export function CustomerPage({ onOpenPassbookQR }) {
   const {
@@ -71,6 +72,11 @@ export function CustomerPage({ onOpenPassbookQR }) {
   const [transferForm, setTransferForm] = useState({ targetBranchId: '', targetLineId: '', reason: '' });
   const [errors, setErrors] = useState({});
   const [locating, setLocating] = useState(false);
+  const [nameLanguage, setNameLanguage] = useState('ta');
+  const [nameSuggestions, setNameSuggestions] = useState([]);
+  const [nameRomanDraft, setNameRomanDraft] = useState('');
+  const [addressLanguage, setAddressLanguage] = useState('ta');
+  const [addressRomanDraft, setAddressRomanDraft] = useState('');
   const csvInputRef = useRef(null);
 
   const emptyForm = {
@@ -122,6 +128,11 @@ export function CustomerPage({ onOpenPassbookQR }) {
   const openCreate = () => {
     setEditing(null);
     setErrors({});
+    setNameLanguage('ta');
+    setNameSuggestions([]);
+    setNameRomanDraft('');
+    setAddressLanguage('ta');
+    setAddressRomanDraft('');
     setForm(emptyForm);
     setModalOpen(true);
   };
@@ -129,6 +140,15 @@ export function CustomerPage({ onOpenPassbookQR }) {
   const openEdit = (c) => {
     setEditing(c);
     setErrors({});
+    setNameSuggestions([]);
+    const existingName = c.name || '';
+    const existingScript = Object.entries(NAME_SCRIPT_MAPS).find(([, script]) => script.range.test(existingName))?.[0];
+    setNameLanguage(existingScript || 'en');
+    setNameRomanDraft('');
+    const existingAddress = c.address || '';
+    const existingAddressScript = Object.entries(NAME_SCRIPT_MAPS).find(([, script]) => script.range.test(existingAddress))?.[0];
+    setAddressLanguage(existingAddressScript || 'en');
+    setAddressRomanDraft('');
     setForm({ ...emptyForm, ...c });
     setModalOpen(true);
   };
@@ -158,8 +178,8 @@ export function CustomerPage({ onOpenPassbookQR }) {
             aadhaar: row.aadhaar || '',
             pan: row.pan || '',
             address: row.address || '',
-            branchId: row.branchid || row.branch || state.branches[0]?.id || 'BR-01',
-            lineId: row.lineid || row.line || state.lines[0]?.id || 'LN-01',
+            branchId: row.branchid || row.branch || state.branches[0]?.id || '',
+            lineId: row.lineid || row.line || state.lines[0]?.id || '',
             lat: row.lat || '',
             lng: row.lng || '',
             guarantorName: row.guarantor || row.guarantorname || '',
@@ -181,13 +201,13 @@ export function CustomerPage({ onOpenPassbookQR }) {
     exportToCSV(
       'vasool360-customer-import-template.csv',
       ['name', 'mobile', 'aadhaar', 'pan', 'address', 'branchId', 'lineId', 'lat', 'lng', 'guarantorName', 'guarantorMobile'],
-      [['Ramesh Kumar S', '9840111222', '451233445566', 'ABCPR1234K', '12 Market St, Chennai', 'BR-01', 'LN-01', '13.041200', '80.233400', 'Suresh S', '9840111333']]
+      []
     );
   };
 
-  const handleConfirmImport = () => {
+  const handleConfirmImport = async () => {
     if (importPreview.length === 0) return;
-    addCustomersBulk(importPreview);
+    await addCustomersBulk(importPreview);
     setImportPreview([]);
     setImportOpen(false);
     if (csvInputRef.current) csvInputRef.current.value = '';
@@ -452,8 +472,8 @@ export function CustomerPage({ onOpenPassbookQR }) {
               aadhaar: row.aadhaar || '',
               pan: row.pan || '',
               address: row.address || '',
-              branchId: row.branchid || row.branch || state.branches[0]?.id || 'BR-01',
-              lineId: row.lineid || row.line || state.lines[0]?.id || 'LN-01',
+              branchId: row.branchid || row.branch || state.branches[0]?.id || '',
+              lineId: row.lineid || row.line || state.lines[0]?.id || '',
               lat: row.lat || '',
               lng: row.lng || '',
               guarantorName: row.guarantor || row.guarantorname || '',
@@ -765,14 +785,107 @@ export function CustomerPage({ onOpenPassbookQR }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
-              <label className="block font-medium text-slate-700 mb-1">Full Name *</label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label htmlFor="customer-full-name" className="font-medium text-slate-700">Full Name *</label>
+                <select
+                  aria-label="Name input language"
+                  value={nameLanguage}
+                  onChange={(e) => {
+                    const nextLanguage = e.target.value;
+                    const sourceName = nameRomanDraft || form.name;
+                    setNameLanguage(nextLanguage);
+                    setNameSuggestions([]);
+                    if (NAME_SCRIPT_MAPS[nextLanguage] && !editing) {
+                      setNameRomanDraft(sourceName);
+                      setForm((prev) => ({ ...prev, name: transliterateName(sourceName, nextLanguage) }));
+                    } else {
+                      setNameRomanDraft(sourceName);
+                      if (!editing && sourceName) {
+                        setForm((prev) => ({ ...prev, name: sourceName }));
+                      }
+                    }
+                  }}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+                >
+                  <option value="ta">தமிழ்</option>
+                  <option value="ml">മലയാളം</option>
+                  <option value="hi">हिन्दी</option>
+                  <option value="kn">ಕನ್ನಡ</option>
+                  <option value="te">తెలుగు</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
               <input
+                id="customer-full-name"
                 type="text"
                 required
+                lang={nameLanguage}
                 value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                onChange={(e) => {
+                  if (NAME_SCRIPT_MAPS[nameLanguage] && !editing) {
+                    setNameRomanDraft(e.target.value);
+                    setForm((prev) => ({ ...prev, name: transliterateName(e.target.value, nameLanguage) }));
+                  } else {
+                    setForm({ ...form, name: e.target.value });
+                    setNameRomanDraft(e.target.value);
+                  }
+                  setNameSuggestions([]);
+                }}
+                onKeyDown={(e) => {
+                  if (!NAME_SCRIPT_MAPS[nameLanguage] || editing) return;
+                  if (e.key === 'Backspace' || e.key === 'Delete') {
+                    e.preventDefault();
+                    const nextSource = e.ctrlKey || e.metaKey ? '' : nameRomanDraft.slice(0, -1);
+                    setNameRomanDraft(nextSource);
+                    setForm((prev) => ({ ...prev, name: transliterateName(nextSource, nameLanguage) }));
+                    setNameSuggestions([]);
+                  } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    e.preventDefault();
+                    const nextSource = `${nameRomanDraft}${e.key}`;
+                    setNameRomanDraft(nextSource);
+                    setForm((prev) => ({ ...prev, name: transliterateName(nextSource, nameLanguage) }));
+                    setNameSuggestions([]);
+                  }
+                }}
+                onPaste={(e) => {
+                  if (!NAME_SCRIPT_MAPS[nameLanguage] || editing) return;
+                  e.preventDefault();
+                  const pastedText = e.clipboardData.getData('text');
+                  const nextSource = `${nameRomanDraft}${pastedText}`;
+                  setNameRomanDraft(nextSource);
+                  setForm((prev) => ({ ...prev, name: transliterateName(nextSource, nameLanguage) }));
+                  setNameSuggestions([]);
+                }}
+                onBlur={() => {
+                  if (NAME_SCRIPT_MAPS[nameLanguage] && !editing) {
+                    setNameSuggestions(getNameSuggestions(nameRomanDraft, form.name, nameLanguage));
+                  }
+                }}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-[#2563EB]"
               />
+              <p className="mt-1 text-xs text-slate-500">
+                {NAME_SCRIPT_MAPS[nameLanguage]
+                  ? 'English letters type pannumbodhe selected language script-la varum. Save panna munnadi spelling check pannunga.'
+                  : 'English letters-la peyarai enter pannunga.'}
+              </p>
+              {NAME_SCRIPT_MAPS[nameLanguage] && nameSuggestions.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Name spelling suggestions">
+                  <span className="text-xs text-slate-500">Suggested spellings:</span>
+                  {nameSuggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, name: suggestion }));
+                        setNameSuggestions([]);
+                      }}
+                      className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 hover:bg-blue-100"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Mobile (10-digit) *</label>
@@ -945,14 +1058,75 @@ export function CustomerPage({ onOpenPassbookQR }) {
           </div>
 
           <div>
-            <label className="block font-medium text-slate-700 mb-1">Residential / Shop Address *</label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="customer-address" className="font-medium text-slate-700">Residential / Shop Address *</label>
+              <select
+                aria-label="Address language"
+                value={addressLanguage}
+                onChange={(e) => {
+                  const nextLanguage = e.target.value;
+                  const sourceAddress = addressRomanDraft || form.address;
+                  setAddressLanguage(nextLanguage);
+                  setAddressRomanDraft(sourceAddress);
+                  setForm((prev) => ({
+                    ...prev,
+                    address: NAME_SCRIPT_MAPS[nextLanguage]
+                      ? transliterateName(sourceAddress, nextLanguage)
+                      : sourceAddress,
+                  }));
+                }}
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-[#2563EB]"
+              >
+                <option value="ta">தமிழ்</option>
+                <option value="ml">മലയാളം</option>
+                <option value="hi">हिन्दी</option>
+                <option value="kn">ಕನ್ನಡ</option>
+                <option value="te">తెలుగు</option>
+                <option value="en">English</option>
+              </select>
+            </div>
             <textarea
+              id="customer-address"
               rows={2}
               required
+              lang={addressLanguage}
               value={form.address}
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
+              onChange={(e) => {
+                const inputValue = e.target.value;
+                setAddressRomanDraft(inputValue);
+                setForm((prev) => ({
+                  ...prev,
+                  address: NAME_SCRIPT_MAPS[addressLanguage]
+                    ? transliterateName(inputValue, addressLanguage)
+                    : inputValue,
+                }));
+              }}
+              onKeyDown={(e) => {
+                if (!NAME_SCRIPT_MAPS[addressLanguage]) return;
+                if (e.key === 'Backspace' || e.key === 'Delete') {
+                  e.preventDefault();
+                  const nextSource = e.ctrlKey || e.metaKey ? '' : addressRomanDraft.slice(0, -1);
+                  setAddressRomanDraft(nextSource);
+                  setForm((prev) => ({ ...prev, address: transliterateName(nextSource, addressLanguage) }));
+                } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                  e.preventDefault();
+                  const nextSource = `${addressRomanDraft}${e.key}`;
+                  setAddressRomanDraft(nextSource);
+                  setForm((prev) => ({ ...prev, address: transliterateName(nextSource, addressLanguage) }));
+                }
+              }}
+              onPaste={(e) => {
+                if (!NAME_SCRIPT_MAPS[addressLanguage]) return;
+                e.preventDefault();
+                const nextSource = `${addressRomanDraft}${e.clipboardData.getData('text')}`;
+                setAddressRomanDraft(nextSource);
+                setForm((prev) => ({ ...prev, address: transliterateName(nextSource, addressLanguage) }));
+              }}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg"
             />
+            {NAME_SCRIPT_MAPS[addressLanguage] && (
+              <p className="mt-1 text-xs text-slate-500">English letters type pannumbodhe selected language script-la varum. Address-ai save panna munnadi check pannunga.</p>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-200">
