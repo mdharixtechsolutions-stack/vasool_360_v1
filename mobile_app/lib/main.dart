@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -11,27 +13,271 @@ import 'package:url_launcher/url_launcher.dart';
 const navy = Color(0xFF10245F);
 const blue = Color(0xFF2563EB);
 const storage = FlutterSecureStorage();
+const logoPickerChannel = MethodChannel('com.harixtech/vasool360/logo_picker');
 
 void main() => runApp(const VasoolApp());
 
-class VasoolApp extends StatelessWidget {
+class VasoolApp extends StatefulWidget {
   const VasoolApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Vasool360 Mobile',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: navy),
-      scaffoldBackgroundColor: const Color(0xFFF3F6FC),
+  State<VasoolApp> createState() => _VasoolAppState();
+}
+
+class _VasoolAppState extends State<VasoolApp> {
+  ThemeMode _themeMode = ThemeMode.light;
+  String? _logoPath;
+  bool _settingsLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppearance();
+  }
+
+  Future<void> _loadAppearance() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _themeMode = prefs.getBool('app_dark_mode') == true
+          ? ThemeMode.dark
+          : ThemeMode.light;
+      _logoPath = prefs.getString('app_custom_logo');
+      _settingsLoaded = true;
+    });
+  }
+
+  Future<void> _setDarkMode(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('app_dark_mode', enabled);
+    if (mounted) {
+      setState(() => _themeMode = enabled ? ThemeMode.dark : ThemeMode.light);
+    }
+  }
+
+  Future<String?> _pickLogo() async {
+    final savedPath = await logoPickerChannel.invokeMethod<String>('pickLogo');
+    if (savedPath == null) return null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('app_custom_logo', savedPath);
+    if (mounted) setState(() => _logoPath = savedPath);
+    return savedPath;
+  }
+
+  Future<void> _resetLogo() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('app_custom_logo');
+    if (mounted) setState(() => _logoPath = null);
+  }
+
+  ThemeData _buildTheme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: navy,
+        brightness: brightness,
+      ),
+      scaffoldBackgroundColor: dark
+          ? const Color(0xFF101827)
+          : const Color(0xFFF3F6FC),
       useMaterial3: true,
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: dark ? const Color(0xFF1E293B) : Colors.white,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final home = _settingsLoaded
+        ? AppGate(
+            themeMode: _themeMode,
+            logoPath: _logoPath,
+            onDarkModeChanged: _setDarkMode,
+            onPickLogo: _pickLogo,
+            onResetLogo: _resetLogo,
+          )
+        : const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return MaterialApp(
+      title: 'Vasool360 Mobile',
+      debugShowCheckedModeBanner: false,
+      theme: _buildTheme(Brightness.light),
+      darkTheme: _buildTheme(Brightness.dark),
+      themeMode: _themeMode,
+      home: home,
+    );
+  }
+}
+
+class BrandLogo extends StatelessWidget {
+  const BrandLogo({super.key, required this.path, required this.size});
+  final String? path;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Image.asset(
+      'assets/vasool_app_icon.png',
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.18),
+      child: Container(
+        width: size,
+        height: size,
+        color: Colors.white,
+        alignment: Alignment.center,
+        child: path == null
+            ? fallback
+            : Image.file(
+                File(path!),
+                width: size,
+                height: size,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => fallback,
+              ),
+      ),
+    );
+  }
+}
+
+class AppSettingsScreen extends StatefulWidget {
+  const AppSettingsScreen({
+    super.key,
+    required this.darkMode,
+    required this.logoPath,
+    required this.onDarkModeChanged,
+    required this.onPickLogo,
+    required this.onResetLogo,
+  });
+  final bool darkMode;
+  final String? logoPath;
+  final Future<void> Function(bool) onDarkModeChanged;
+  final Future<String?> Function() onPickLogo;
+  final Future<void> Function() onResetLogo;
+
+  @override
+  State<AppSettingsScreen> createState() => _AppSettingsScreenState();
+}
+
+class _AppSettingsScreenState extends State<AppSettingsScreen> {
+  late bool _darkMode = widget.darkMode;
+  late String? _logoPath = widget.logoPath;
+  bool _choosingLogo = false;
+
+  Future<void> _chooseLogo() async {
+    setState(() => _choosingLogo = true);
+    try {
+      final selectedPath = await widget.onPickLogo();
+      if (!mounted) return;
+      if (selectedPath != null) {
+        setState(() => _logoPath = selectedPath);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('App logo saved on this device.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not select logo: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _choosingLogo = false);
+    }
+  }
+
+  Future<void> _restoreDefaultLogo() async {
+    await widget.onResetLogo();
+    if (mounted) setState(() => _logoPath = null);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('App settings')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: SwitchListTile.adaptive(
+            secondary: Icon(
+              _darkMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+            ),
+            title: const Text('Dark theme'),
+            subtitle: Text(
+              _darkMode ? 'Dark appearance is on' : 'Light appearance is on',
+            ),
+            value: _darkMode,
+            onChanged: (value) async {
+              setState(() => _darkMode = value);
+              await widget.onDarkModeChanged(value);
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'App logo',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    BrandLogo(path: _logoPath, size: 72),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        _logoPath == null
+                            ? 'Using the default Vasool360 logo.'
+                            : 'Using your selected logo on this device.',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _choosingLogo ? null : _chooseLogo,
+                      icon: _choosingLogo
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.image_outlined),
+                      label: const Text('Choose from gallery'),
+                    ),
+                    if (_logoPath != null)
+                      OutlinedButton.icon(
+                        onPressed: _restoreDefaultLogo,
+                        icon: const Icon(Icons.restore),
+                        label: const Text('Use default'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'The selected image is saved only on this phone.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     ),
-    home: const AppGate(),
   );
 }
 
@@ -98,7 +344,19 @@ class CrmApi {
 }
 
 class AppGate extends StatefulWidget {
-  const AppGate({super.key});
+  const AppGate({
+    super.key,
+    required this.themeMode,
+    required this.logoPath,
+    required this.onDarkModeChanged,
+    required this.onPickLogo,
+    required this.onResetLogo,
+  });
+  final ThemeMode themeMode;
+  final String? logoPath;
+  final Future<void> Function(bool) onDarkModeChanged;
+  final Future<String?> Function() onPickLogo;
+  final Future<void> Function() onResetLogo;
   @override
   State<AppGate> createState() => _AppGateState();
 }
@@ -162,13 +420,34 @@ class _AppGateState extends State<AppGate> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (_token == null || _user == null) {
-      return LoginScreen(baseUrl: _baseUrl, onSignedIn: _signedIn);
+      return LoginScreen(
+        baseUrl: _baseUrl,
+        logoPath: widget.logoPath,
+        onOpenSettings: _openSettings,
+        onSignedIn: _signedIn,
+      );
     }
     return CrmHome(
       baseUrl: _baseUrl,
       token: _token!,
       user: _user!,
+      logoPath: widget.logoPath,
+      onOpenSettings: _openSettings,
       onSignOut: _signOut,
+    );
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AppSettingsScreen(
+          darkMode: widget.themeMode == ThemeMode.dark,
+          logoPath: widget.logoPath,
+          onDarkModeChanged: widget.onDarkModeChanged,
+          onPickLogo: widget.onPickLogo,
+          onResetLogo: widget.onResetLogo,
+        ),
+      ),
     );
   }
 }
@@ -177,9 +456,13 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     required this.baseUrl,
+    required this.logoPath,
+    required this.onOpenSettings,
     required this.onSignedIn,
   });
   final String baseUrl;
+  final String? logoPath;
+  final VoidCallback onOpenSettings;
   final Future<void> Function(String, String, Map<String, dynamic>) onSignedIn;
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -252,6 +535,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Sign in to Vasool360'),
+      actions: [
+        IconButton(
+          tooltip: 'Appearance and logo settings',
+          onPressed: widget.onOpenSettings,
+          icon: const Icon(Icons.settings_outlined),
+        ),
+      ],
+    ),
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
@@ -265,11 +558,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(
-                      Icons.account_balance_wallet_rounded,
-                      size: 48,
-                      color: navy,
-                    ),
+                    Center(child: BrandLogo(path: widget.logoPath, size: 76)),
                     const SizedBox(height: 12),
                     const Text(
                       'Vasool360',
@@ -351,8 +640,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: _url,
                         keyboardType: TextInputType.url,
                         decoration: const InputDecoration(
-                        labelText: 'API base URL',
-                        hintText: 'http://192.168.1.20:3000/api',
+                          labelText: 'API base URL',
+                          hintText: 'http://192.168.1.20:3000/api',
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -382,11 +671,15 @@ class CrmHome extends StatefulWidget {
     required this.baseUrl,
     required this.token,
     required this.user,
+    required this.logoPath,
+    required this.onOpenSettings,
     required this.onSignOut,
   });
   final String baseUrl;
   final String token;
   final Map<String, dynamic> user;
+  final String? logoPath;
+  final VoidCallback onOpenSettings;
   final Future<void> Function() onSignOut;
   @override
   State<CrmHome> createState() => _CrmHomeState();
@@ -640,6 +933,10 @@ class _CrmHomeState extends State<CrmHome> {
       appBar: AppBar(
         backgroundColor: navy,
         foregroundColor: Colors.white,
+        leading: Padding(
+          padding: const EdgeInsets.all(7),
+          child: BrandLogo(path: widget.logoPath, size: 42),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -651,6 +948,11 @@ class _CrmHomeState extends State<CrmHome> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: widget.onOpenSettings,
+            icon: const Icon(Icons.settings_outlined),
+          ),
           IconButton(onPressed: _load, icon: const Icon(Icons.sync)),
           IconButton(
             onPressed: widget.onSignOut,
