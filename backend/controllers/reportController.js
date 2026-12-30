@@ -77,7 +77,7 @@ async function loadRuntimeProjection() {
       branchId: r.branch_id,
       lineId: r.line_id,
       staffId: r.staff_id,
-      loanType: r.loan_type,
+      loanType: normalizeLoanTypeFilter(r.loan_type),
       disbursementDate: r.loan_date,
       principal: Number(r.principal),
       interestRate: Number(r.interest_rate),

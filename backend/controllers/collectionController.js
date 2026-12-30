@@ -5,6 +5,7 @@ import {
   applyCollectionToSchedule,
   applyMonthlyInterestPartPayment,
   LOAN_TYPES,
+  normalizeLoanTypeFilter,
 } from '../utils/loanCalculator.js';
 import { postDoubleEntryVoucher } from '../utils/doubleEntryLedger.js';
 import { recordActivityDiff, recordGeoLog } from '../utils/auditDiff.js';
@@ -27,7 +28,8 @@ export async function listCollectionsHandler(req, res, next) {
       }
       if (loanType && loanType !== 'ALL') {
         where.push('l.loan_type = ?');
-        params.push(loanType);
+        const normalizedType = normalizeLoanTypeFilter(loanType);
+        params.push(normalizedType === LOAN_TYPES.BIWEEKLY ? 'Bi-Weekly' : normalizedType);
       }
       if (from) {
         where.push('c.collection_date >= ?');
@@ -146,7 +148,7 @@ export async function commitCollectionTransaction(connOrStore, payload, user) {
     );
     const targetLoan = {
       id: targetLoanRow.id,
-      loanType: targetLoanRow.loan_type,
+      loanType: normalizeLoanTypeFilter(targetLoanRow.loan_type),
       customerId: targetLoanRow.customer_id,
       branchId: targetLoanRow.branch_id,
       lineId: targetLoanRow.line_id,
