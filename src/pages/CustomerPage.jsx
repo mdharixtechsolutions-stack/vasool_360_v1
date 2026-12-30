@@ -74,6 +74,7 @@ export function CustomerPage({ onOpenPassbookQR }) {
   const [locating, setLocating] = useState(false);
   const [nameLanguage, setNameLanguage] = useState('ta');
   const [nameSuggestions, setNameSuggestions] = useState([]);
+  const [nameSuggestionsOpen, setNameSuggestionsOpen] = useState(false);
   const [nameRomanDraft, setNameRomanDraft] = useState('');
   const [addressLanguage, setAddressLanguage] = useState('ta');
   const [addressRomanDraft, setAddressRomanDraft] = useState('');
@@ -104,6 +105,19 @@ export function CustomerPage({ onOpenPassbookQR }) {
 
   const [form, setForm] = useState(emptyForm);
 
+  const liveNameSuggestions = useMemo(() => {
+    if (!nameSuggestionsOpen || editing || !NAME_SCRIPT_MAPS[nameLanguage] || !nameRomanDraft.trim() || !form.name.trim()) return [];
+    return [...new Set([...nameSuggestions, form.name])].slice(0, 3);
+  }, [editing, form.name, nameLanguage, nameRomanDraft, nameSuggestions, nameSuggestionsOpen]);
+
+  const updateNameFromRoman = (sourceName) => {
+    const translatedName = transliterateName(sourceName, nameLanguage);
+    setNameRomanDraft(sourceName);
+    setForm((prev) => ({ ...prev, name: translatedName }));
+    setNameSuggestions(getNameSuggestions(sourceName, translatedName, nameLanguage));
+    setNameSuggestionsOpen(true);
+  };
+
   const nextIdPreview = useMemo(() => {
     const prefix = state.settings?.prefixes?.customer || 'CUS-';
     return formatNextCode(prefix, state.customers, 'id', 4);
@@ -130,6 +144,7 @@ export function CustomerPage({ onOpenPassbookQR }) {
     setErrors({});
     setNameLanguage('ta');
     setNameSuggestions([]);
+    setNameSuggestionsOpen(false);
     setNameRomanDraft('');
     setAddressLanguage('ta');
     setAddressRomanDraft('');
@@ -141,6 +156,7 @@ export function CustomerPage({ onOpenPassbookQR }) {
     setEditing(c);
     setErrors({});
     setNameSuggestions([]);
+    setNameSuggestionsOpen(false);
     const existingName = c.name || '';
     const existingScript = Object.entries(NAME_SCRIPT_MAPS).find(([, script]) => script.range.test(existingName))?.[0];
     setNameLanguage(existingScript || 'en');
@@ -794,12 +810,15 @@ export function CustomerPage({ onOpenPassbookQR }) {
                     const nextLanguage = e.target.value;
                     const sourceName = nameRomanDraft || form.name;
                     setNameLanguage(nextLanguage);
-                    setNameSuggestions([]);
                     if (NAME_SCRIPT_MAPS[nextLanguage] && !editing) {
+                      setNameSuggestionsOpen(true);
                       setNameRomanDraft(sourceName);
                       setForm((prev) => ({ ...prev, name: transliterateName(sourceName, nextLanguage) }));
+                      setNameSuggestions(getNameSuggestions(sourceName, transliterateName(sourceName, nextLanguage), nextLanguage));
                     } else {
                       setNameRomanDraft(sourceName);
+                      setNameSuggestions([]);
+                      setNameSuggestionsOpen(false);
                       if (!editing && sourceName) {
                         setForm((prev) => ({ ...prev, name: sourceName }));
                       }
@@ -815,77 +834,79 @@ export function CustomerPage({ onOpenPassbookQR }) {
                   <option value="en">English</option>
                 </select>
               </div>
-              <input
-                id="customer-full-name"
-                type="text"
-                required
-                lang={nameLanguage}
-                value={form.name}
-                onChange={(e) => {
-                  if (NAME_SCRIPT_MAPS[nameLanguage] && !editing) {
-                    setNameRomanDraft(e.target.value);
-                    setForm((prev) => ({ ...prev, name: transliterateName(e.target.value, nameLanguage) }));
-                  } else {
-                    setForm({ ...form, name: e.target.value });
-                    setNameRomanDraft(e.target.value);
-                  }
-                  setNameSuggestions([]);
-                }}
-                onKeyDown={(e) => {
-                  if (!NAME_SCRIPT_MAPS[nameLanguage] || editing) return;
-                  if (e.key === 'Backspace' || e.key === 'Delete') {
+              <div className="relative">
+                <input
+                  id="customer-full-name"
+                  type="text"
+                  required
+                  lang={nameLanguage}
+                  value={form.name}
+                  onChange={(e) => {
+                    if (NAME_SCRIPT_MAPS[nameLanguage] && !editing) {
+                      updateNameFromRoman(e.target.value);
+                    } else {
+                      setForm({ ...form, name: e.target.value });
+                      setNameRomanDraft(e.target.value);
+                      setNameSuggestions([]);
+                      setNameSuggestionsOpen(false);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (!NAME_SCRIPT_MAPS[nameLanguage] || editing) return;
+                    if (e.key === 'Backspace' || e.key === 'Delete') {
+                      e.preventDefault();
+                      const nextSource = e.ctrlKey || e.metaKey ? '' : nameRomanDraft.slice(0, -1);
+                      updateNameFromRoman(nextSource);
+                    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                      e.preventDefault();
+                      const nextSource = `${nameRomanDraft}${e.key}`;
+                      updateNameFromRoman(nextSource);
+                    }
+                  }}
+                  onPaste={(e) => {
+                    if (!NAME_SCRIPT_MAPS[nameLanguage] || editing) return;
                     e.preventDefault();
-                    const nextSource = e.ctrlKey || e.metaKey ? '' : nameRomanDraft.slice(0, -1);
-                    setNameRomanDraft(nextSource);
-                    setForm((prev) => ({ ...prev, name: transliterateName(nextSource, nameLanguage) }));
-                    setNameSuggestions([]);
-                  } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                    e.preventDefault();
-                    const nextSource = `${nameRomanDraft}${e.key}`;
-                    setNameRomanDraft(nextSource);
-                    setForm((prev) => ({ ...prev, name: transliterateName(nextSource, nameLanguage) }));
-                    setNameSuggestions([]);
-                  }
-                }}
-                onPaste={(e) => {
-                  if (!NAME_SCRIPT_MAPS[nameLanguage] || editing) return;
-                  e.preventDefault();
-                  const pastedText = e.clipboardData.getData('text');
-                  const nextSource = `${nameRomanDraft}${pastedText}`;
-                  setNameRomanDraft(nextSource);
-                  setForm((prev) => ({ ...prev, name: transliterateName(nextSource, nameLanguage) }));
-                  setNameSuggestions([]);
-                }}
-                onBlur={() => {
-                  if (NAME_SCRIPT_MAPS[nameLanguage] && !editing) {
-                    setNameSuggestions(getNameSuggestions(nameRomanDraft, form.name, nameLanguage));
-                  }
-                }}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-[#2563EB]"
-              />
+                    const pastedText = e.clipboardData.getData('text');
+                    const nextSource = `${nameRomanDraft}${pastedText}`;
+                    updateNameFromRoman(nextSource);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:outline-none focus:border-[#2563EB]"
+                />
+                {liveNameSuggestions.length > 0 && (
+                  <div
+                    className="absolute left-0 top-full z-30 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+                    role="listbox"
+                    aria-label={nameLanguage === 'ta' ? 'Tamil name suggestions' : 'Name spelling suggestions'}
+                  >
+                    <div className="border-b border-slate-100 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {nameLanguage === 'ta' ? 'Tamil name suggestions' : 'Name suggestions'}
+                    </div>
+                    {liveNameSuggestions.map((suggestion, index) => (
+                      <button
+                        key={`${suggestion}-${index}`}
+                        type="button"
+                        role="option"
+                        aria-selected={suggestion === form.name}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, name: suggestion }));
+                          setNameSuggestions([]);
+                          setNameSuggestionsOpen(false);
+                        }}
+                        className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2.5 text-left text-sm text-slate-800 last:border-b-0 hover:bg-blue-50"
+                      >
+                        <span>{suggestion}</span>
+                      <span className="text-[11px] text-slate-400">{suggestion === form.name ? 'Current' : 'Choose'}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <p className="mt-1 text-xs text-slate-500">
                 {NAME_SCRIPT_MAPS[nameLanguage]
-                  ? 'English letters type pannumbodhe selected language script-la varum. Save panna munnadi spelling check pannunga.'
-                  : 'English letters-la peyarai enter pannunga.'}
+                  ? `Type the name in English letters and choose the ${nameLanguage === 'ta' ? 'Tamil' : 'selected language'} spelling below.`
+                  : 'Enter the name in English letters.'}
               </p>
-              {NAME_SCRIPT_MAPS[nameLanguage] && nameSuggestions.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Name spelling suggestions">
-                  <span className="text-xs text-slate-500">Suggested spellings:</span>
-                  {nameSuggestions.map((suggestion) => (
-                    <button
-                      key={suggestion}
-                      type="button"
-                      onClick={() => {
-                        setForm((prev) => ({ ...prev, name: suggestion }));
-                        setNameSuggestions([]);
-                      }}
-                      className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 hover:bg-blue-100"
-                    >
-                      {suggestion}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Mobile (10-digit) *</label>
