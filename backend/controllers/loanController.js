@@ -30,6 +30,16 @@ function fromDatabaseLoanType(loanType) {
   return normalizeLoanTypeFilter(loanType) || loanType;
 }
 
+function parseJsonOr(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
 export async function listLoansHandler(req, res, next) {
   try {
     const { loanType = 'ALL', status = 'ALL', branchId = 'ALL', lineId = 'ALL', search = '' } = req.query;
@@ -123,13 +133,10 @@ export async function listLoansHandler(req, res, next) {
         installmentAmount: Number(r.installment_amount),
         disbursementMode: r.disbursement_mode,
         penaltyEnabled: Boolean(r.penalty_enabled),
-        penaltyRule: typeof r.penalty_rule_json === 'string' ? JSON.parse(r.penalty_rule_json) : r.penalty_rule_json,
-        nominee: typeof r.nominee_json === 'string' ? JSON.parse(r.nominee_json) : r.nominee_json,
-        guarantorCheques:
-          typeof r.guarantor_cheques_json === 'string'
-            ? JSON.parse(r.guarantor_cheques_json)
-            : r.guarantor_cheques_json || [],
-        ptpLogs: typeof r.ptp_logs_json === 'string' ? JSON.parse(r.ptp_logs_json) : r.ptp_logs_json || [],
+        penaltyRule: parseJsonOr(r.penalty_rule_json, {}),
+        nominee: parseJsonOr(r.nominee_json, {}),
+        guarantorCheques: parseJsonOr(r.guarantor_cheques_json, []),
+        ptpLogs: parseJsonOr(r.ptp_logs_json, []),
         renewedFromLoanId: r.parent_loan_id || '',
         status: r.status,
         closedDate: r.closed_date || '',
@@ -244,10 +251,7 @@ export async function executeLoanCreation(connOrStore, payload, user) {
     const [settingsRows] = await connOrStore.execute(
       'SELECT prefixes, enabled_loan_types FROM company_settings WHERE id = 1 LIMIT 1'
     );
-    const prefixes =
-      typeof settingsRows[0]?.prefixes === 'string'
-        ? JSON.parse(settingsRows[0].prefixes)
-        : settingsRows[0]?.prefixes || {};
+    const prefixes = parseJsonOr(settingsRows[0]?.prefixes, {});
 
     let custId = existingCustomerId;
     let custName = '';
@@ -633,8 +637,8 @@ export async function updateLoanHandler(req, res, next) {
             payload.disbursementMode || existing.disbursement_mode,
             nextType !== LOAN_TYPES.DAILY ? 1 : 0,
             JSON.stringify(penaltyRule),
-            JSON.stringify(payload.nominee || JSON.parse(existing.nominee_json || '{}')),
-            JSON.stringify(payload.guarantorCheques || JSON.parse(existing.guarantor_cheques_json || '[]')),
+            JSON.stringify(payload.nominee || parseJsonOr(existing.nominee_json, {})),
+            JSON.stringify(payload.guarantorCheques || parseJsonOr(existing.guarantor_cheques_json, [])),
             id,
           ]
         );

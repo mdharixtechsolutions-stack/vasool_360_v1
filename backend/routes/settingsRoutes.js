@@ -8,6 +8,16 @@ import { requireRole } from '../middleware/permissionGuard.js';
 const router = Router();
 router.use(authMiddleware, loginWindowGuard);
 
+function parseJsonOr(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
 router.get('/', async (req, res, next) => {
   try {
     if (isMysqlConnected()) {
@@ -18,19 +28,18 @@ router.get('/', async (req, res, next) => {
       ]);
       const cs = csRows[0] || {};
       const lock = lockRows[0] || {};
-      const parseJson = (v, fb) => (typeof v === 'string' ? JSON.parse(v) : v ?? fb);
       const base = getMemoryStore().settings;
       return res.json({
         ok: true,
         settings: {
           ...base,
           language: cs.language || 'en',
-          enabledLoanTypes: parseJson(cs.enabled_loan_types, base.enabledLoanTypes).map(normalizeLoanTypeFilter),
-          prefixes: parseJson(cs.prefixes, base.prefixes),
-          receipt: parseJson(cs.receipt_config, base.receipt),
-          application: parseJson(cs.application_config, base.application),
-          makerChecker: parseJson(cs.maker_checker_config, base.makerChecker),
-          deviceSecurity: parseJson(cs.device_security_config, base.deviceSecurity),
+          enabledLoanTypes: parseJsonOr(cs.enabled_loan_types, base.enabledLoanTypes).map(normalizeLoanTypeFilter),
+          prefixes: parseJsonOr(cs.prefixes, base.prefixes),
+          receipt: parseJsonOr(cs.receipt_config, base.receipt),
+          application: parseJsonOr(cs.application_config, base.application),
+          makerChecker: parseJsonOr(cs.maker_checker_config, base.makerChecker),
+          deviceSecurity: parseJsonOr(cs.device_security_config, base.deviceSecurity),
           company: {
             ...base.company,
             name: cs.company_name || base.company.name,
@@ -74,8 +83,6 @@ router.put('/', requireRole('SuperAdmin', 'Manager'), async (req, res, next) => 
         const pool = connOrStore;
         const [rows] = await pool.execute('SELECT * FROM company_settings WHERE id = 1 LIMIT 1');
         const cur = rows[0] || {};
-        const parseJson = (v, fb) => (typeof v === 'string' ? JSON.parse(v) : v ?? fb);
-
         if (section === 'company') {
           await pool.execute(
             `UPDATE company_settings SET company_name = ?, gst_no = ?, license_no = ?, phone = ?, email = ?, address = ?, logo_url = ? WHERE id = 1`,
@@ -96,23 +103,23 @@ router.put('/', requireRole('SuperAdmin', 'Manager'), async (req, res, next) => 
         } else if (section === 'language') {
           await pool.execute('UPDATE company_settings SET language = ? WHERE id = 1', [String(data || 'en')]);
         } else if (section === 'prefixes') {
-          const merged = { ...parseJson(cur.prefixes, {}), ...(data || {}) };
+          const merged = { ...parseJsonOr(cur.prefixes, {}), ...(data || {}) };
           await pool.execute('UPDATE company_settings SET prefixes = ? WHERE id = 1', [JSON.stringify(merged)]);
         } else if (section === 'receipt') {
-          const merged = { ...parseJson(cur.receipt_config, {}), ...(data || {}) };
+          const merged = { ...parseJsonOr(cur.receipt_config, {}), ...(data || {}) };
           await pool.execute('UPDATE company_settings SET receipt_config = ? WHERE id = 1', [JSON.stringify(merged)]);
         } else if (section === 'application') {
-          const merged = { ...parseJson(cur.application_config, {}), ...(data || {}) };
+          const merged = { ...parseJsonOr(cur.application_config, {}), ...(data || {}) };
           await pool.execute('UPDATE company_settings SET application_config = ? WHERE id = 1', [
             JSON.stringify(merged),
           ]);
         } else if (section === 'makerChecker') {
-          const merged = { ...parseJson(cur.maker_checker_config, {}), ...(data || {}) };
+          const merged = { ...parseJsonOr(cur.maker_checker_config, {}), ...(data || {}) };
           await pool.execute('UPDATE company_settings SET maker_checker_config = ? WHERE id = 1', [
             JSON.stringify(merged),
           ]);
         } else if (section === 'deviceSecurity') {
-          const merged = { ...parseJson(cur.device_security_config, {}), ...(data || {}) };
+          const merged = { ...parseJsonOr(cur.device_security_config, {}), ...(data || {}) };
           await pool.execute('UPDATE company_settings SET device_security_config = ? WHERE id = 1', [
             JSON.stringify(merged),
           ]);

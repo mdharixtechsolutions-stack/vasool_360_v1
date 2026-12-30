@@ -20,6 +20,16 @@ function stripStaffSecrets(staffList = []) {
   });
 }
 
+function parseJsonOr(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
 // Hydrate complete workspace snapshot for signed-in session
 router.get('/bootstrap', async (req, res, next) => {
   try {
@@ -64,8 +74,6 @@ router.get('/bootstrap', async (req, res, next) => {
       ]);
 
       const cs = settingsRows[0] || {};
-      const parseJson = (v, fb) => (typeof v === 'string' ? JSON.parse(v) : v ?? fb);
-
       const schedByLoan = new Map();
       schedRows.forEach((s) => {
         if (!schedByLoan.has(s.loan_id)) schedByLoan.set(s.loan_id, []);
@@ -121,7 +129,7 @@ router.get('/bootstrap', async (req, res, next) => {
             basicSalary: Number(s.basic_salary),
             loginFrom: s.login_from,
             loginTo: s.login_to,
-            permissions: parseJson(s.permissions, {}),
+            permissions: parseJsonOr(s.permissions, {}),
             status: s.status,
             joinDate: s.join_date,
           })),
@@ -166,10 +174,10 @@ router.get('/bootstrap', async (req, res, next) => {
             installmentAmount: Number(r.installment_amount),
             disbursementMode: r.disbursement_mode,
             penaltyEnabled: Boolean(r.penalty_enabled),
-            penaltyRule: parseJson(r.penalty_rule_json, {}),
-            nominee: parseJson(r.nominee_json, {}),
-            guarantorCheques: parseJson(r.guarantor_cheques_json, []),
-            ptpLogs: parseJson(r.ptp_logs_json, []),
+            penaltyRule: parseJsonOr(r.penalty_rule_json, {}),
+            nominee: parseJsonOr(r.nominee_json, {}),
+            guarantorCheques: parseJsonOr(r.guarantor_cheques_json, []),
+            ptpLogs: parseJsonOr(r.ptp_logs_json, []),
             status: r.status,
             closedDate: r.closed_date || '',
             schedule: schedByLoan.get(r.id) || [],
@@ -189,8 +197,8 @@ router.get('/bootstrap', async (req, res, next) => {
             deferredPrincipal: Boolean(c.is_interest_only),
             penaltyWaived: Boolean(c.penalty_waived),
             principalReduction: Number(c.principal_reduction),
-            installmentIdsPaid: parseJson(c.schedule_ids_json, []),
-            skippedInstallmentIds: parseJson(c.skipped_ids_json, []),
+            installmentIdsPaid: parseJsonOr(c.schedule_ids_json, []),
+            skippedInstallmentIds: parseJsonOr(c.skipped_ids_json, []),
             selectionMode: c.selection_mode,
             paymentMode: c.payment_mode,
             cashAmount: Number(c.cash_amount),
@@ -253,14 +261,14 @@ router.get('/bootstrap', async (req, res, next) => {
           settings: {
             ...base.settings,
             language: cs.language || 'en',
-            enabledLoanTypes: parseJson(cs.enabled_loan_types, base.settings.enabledLoanTypes).map(normalizeLoanTypeFilter),
-            prefixes: parseJson(cs.prefixes, base.settings.prefixes),
-            receipt: parseJson(cs.receipt_config, base.settings.receiptDesign),
-            application: parseJson(cs.application_config, base.settings.loanAppDesign),
-            receiptDesign: parseJson(cs.receipt_config, base.settings.receiptDesign),
-            loanAppDesign: parseJson(cs.application_config, base.settings.loanAppDesign),
-            makerChecker: parseJson(cs.maker_checker_config, base.settings.makerChecker),
-            deviceSecurity: parseJson(cs.device_security_config, base.settings.deviceSecurity),
+            enabledLoanTypes: parseJsonOr(cs.enabled_loan_types, base.settings.enabledLoanTypes).map(normalizeLoanTypeFilter),
+            prefixes: parseJsonOr(cs.prefixes, base.settings.prefixes),
+            receipt: parseJsonOr(cs.receipt_config, base.settings.receiptDesign),
+            application: parseJsonOr(cs.application_config, base.settings.loanAppDesign),
+            receiptDesign: parseJsonOr(cs.receipt_config, base.settings.receiptDesign),
+            loanAppDesign: parseJsonOr(cs.application_config, base.settings.loanAppDesign),
+            makerChecker: parseJsonOr(cs.maker_checker_config, base.settings.makerChecker),
+            deviceSecurity: parseJsonOr(cs.device_security_config, base.settings.deviceSecurity),
             company: {
               ...base.settings.company,
               name: cs.company_name || base.settings.company.name,
