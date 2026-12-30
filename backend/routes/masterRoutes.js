@@ -5,6 +5,7 @@ import { formatNextCode } from '../../src/utils/formatters.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { loginWindowGuard } from '../middleware/loginWindowGuard.js';
 import { requirePermission } from '../middleware/permissionGuard.js';
+import { normalizeLoanTypeFilter } from '../utils/loanCalculator.js';
 
 const router = Router();
 router.use(authMiddleware, loginWindowGuard);
@@ -252,7 +253,7 @@ router.get('/bootstrap', async (req, res, next) => {
           settings: {
             ...base.settings,
             language: cs.language || 'en',
-            enabledLoanTypes: parseJson(cs.enabled_loan_types, base.settings.enabledLoanTypes),
+            enabledLoanTypes: parseJson(cs.enabled_loan_types, base.settings.enabledLoanTypes).map(normalizeLoanTypeFilter),
             prefixes: parseJson(cs.prefixes, base.settings.prefixes),
             receipt: parseJson(cs.receipt_config, base.settings.receiptDesign),
             application: parseJson(cs.application_config, base.settings.loanAppDesign),

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getMemoryStore, getPool, isMysqlConnected, withTransaction } from '../config/db.js';
-import { LOAN_TYPES } from '../utils/loanCalculator.js';
+import { LOAN_TYPES, normalizeLoanTypeFilter } from '../utils/loanCalculator.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { loginWindowGuard } from '../middleware/loginWindowGuard.js';
 import { requireRole } from '../middleware/permissionGuard.js';
@@ -25,7 +25,7 @@ router.get('/', async (req, res, next) => {
         settings: {
           ...base,
           language: cs.language || 'en',
-          enabledLoanTypes: parseJson(cs.enabled_loan_types, base.enabledLoanTypes),
+          enabledLoanTypes: parseJson(cs.enabled_loan_types, base.enabledLoanTypes).map(normalizeLoanTypeFilter),
           prefixes: parseJson(cs.prefixes, base.prefixes),
           receipt: parseJson(cs.receipt_config, base.receipt),
           application: parseJson(cs.application_config, base.application),
@@ -91,7 +91,7 @@ router.put('/', requireRole('SuperAdmin', 'Manager'), async (req, res, next) => 
           );
         } else if (section === 'enabledLoanTypes') {
           await pool.execute('UPDATE company_settings SET enabled_loan_types = ? WHERE id = 1', [
-            JSON.stringify(data),
+            JSON.stringify(data.map(normalizeLoanTypeFilter)),
           ]);
         } else if (section === 'language') {
           await pool.execute('UPDATE company_settings SET language = ? WHERE id = 1', [String(data || 'en')]);

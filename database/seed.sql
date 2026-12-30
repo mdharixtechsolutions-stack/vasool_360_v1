@@ -12,7 +12,7 @@ INSERT INTO company_settings (
   '',
   'Vasool360',
   'en',
-  JSON_ARRAY('Daily', 'Weekly', 'Bi-Weekly', 'Monthly EMI', 'Monthly Interest'),
+  JSON_ARRAY('Daily', 'Weekly', 'Biweekly', 'Monthly EMI', 'Monthly Interest'),
   JSON_OBJECT('customer','CUS-','daily','DLY-','weekly','WKL-','biweekly','BWK-','monthlyEmi','EMI-','monthlyInt','MNT-','receipt','RCP-'),
   JSON_OBJECT('paperSize','80mm','showLogo',true,'showSignature',true),
   JSON_OBJECT('showGuarantorBlock',true,'showWitnessBlock',true),

@@ -20,6 +20,16 @@ function getPrefixForType(prefixes = {}, loanType) {
   return prefixes.monthlyInt || 'MNT-';
 }
 
+// The browser and loan engine use "Biweekly". Older production schemas use
+// the MySQL ENUM label "Bi-Weekly", so translate at the database boundary.
+function toDatabaseLoanType(loanType) {
+  return loanType === LOAN_TYPES.BIWEEKLY ? 'Bi-Weekly' : loanType;
+}
+
+function fromDatabaseLoanType(loanType) {
+  return normalizeLoanTypeFilter(loanType) || loanType;
+}
+
 export async function listLoansHandler(req, res, next) {
   try {
     const { loanType = 'ALL', status = 'ALL', branchId = 'ALL', lineId = 'ALL', search = '' } = req.query;
@@ -31,7 +41,7 @@ export async function listLoansHandler(req, res, next) {
       const params = [];
       if (normType && normType !== 'ALL') {
         where.push('l.loan_type = ?');
-        params.push(normType);
+        params.push(toDatabaseLoanType(normType));
       }
       if (status && status !== 'ALL') {
         where.push('l.status = ?');
@@ -99,7 +109,7 @@ export async function listLoansHandler(req, res, next) {
         branchId: r.branch_id,
         lineId: r.line_id,
         staffId: r.staff_id,
-        loanType: r.loan_type,
+        loanType: fromDatabaseLoanType(r.loan_type),
         disbursementDate: r.loan_date,
         startDate: r.loan_date,
         principal: Number(r.principal),
@@ -164,7 +174,10 @@ export async function getLoanByIdHandler(req, res, next) {
         'SELECT * FROM loan_schedules WHERE loan_id = ? ORDER BY installment_no ASC',
         [id]
       );
-      return res.json({ ok: true, loan: { ...rows[0], schedule: sched } });
+      return res.json({
+        ok: true,
+        loan: { ...rows[0], loan_type: fromDatabaseLoanType(rows[0].loan_type), schedule: sched },
+      });
     }
     const store = getMemoryStore();
     const loan = (store.loans || []).find((l) => l.id === id);
@@ -300,7 +313,7 @@ export async function executeLoanCreation(connOrStore, payload, user) {
         branchId,
         lineId,
         staffId || user?.staffId || null,
-        loanType,
+        toDatabaseLoanType(loanType),
         loanDate,
         plan.principal,
         Number(interestRate),
@@ -577,7 +590,7 @@ export async function updateLoanHandler(req, res, next) {
           err.statusCode = 404;
           throw err;
         }
-        const nextType = payload.loanType || existing.loan_type;
+        const nextType = payload.loanType || fromDatabaseLoanType(existing.loan_type);
         const nextPrincipal = Number(payload.principal ?? existing.principal);
         const nextRate = Number(payload.interestRate ?? existing.interest_rate);
         const nextTenure = Number(payload.tenure ?? existing.tenure_count);
@@ -606,7 +619,7 @@ export async function updateLoanHandler(req, res, next) {
             payload.branchId || existing.branch_id,
             payload.lineId || existing.line_id,
             payload.staffId || existing.staff_id,
-            nextType,
+            toDatabaseLoanType(nextType),
             nextDate,
             plan.principal,
             nextRate,
@@ -625,6 +638,106 @@ export async function updateLoanHandler(req, res, next) {
             id,
           ]
         );
+
+        if (payload.editedCustomer) {
+          const customer = payload.editedCustomer;
+          const kyc = payload.kycSnapshot || {};
+          await connOrStore.execute(
+            `UPDATE customers
+             SET name = ?, mobile = ?, aadhaar = ?, address = ?, branch_id = ?, line_id = ?,
+                 lat = ?, lng = ?, photo_url = ?, id_proof_url = ?, signature_url = ?
+             WHERE id = ?`,
+            [
+              customer.name || '',
+              customer.mobile || '',
+              customer.aadhaar || null,
+              customer.address || null,
+              customer.branchId || payload.branchId || existing.branch_id,
+              customer.lineId || payload.lineId || existing.line_id,
+              customer.lat ? Number(customer.lat) : null,
+              customer.lng ? Number(customer.lng) : null,
+              kyc.photo || customer.photo || null,
+              kyc.idProof || customer.idProof || null,
+              kyc.signature || customer.signature || null,
+              existing.customer_id,
+            ]
+          );
+        } else if (payload.kycSnapshot) {
+          await connOrStore.execute(
+            `UPDATE customers SET photo_url = ?, id_proof_url = ?, signature_url = ? WHERE id = ?`,
+            [
+              payload.kycSnapshot.photo || null,
+              payload.kycSnapshot.idProof || null,
+              payload.kycSnapshot.signature || null,
+              existing.customer_id,
+            ]
+          );
+        }
+
+        // Keep the durable schedule in sync with edited loan terms. Reapply
+        // non-void receipts so editing a loan does not erase payment history.
+        let rebuilt = {
+          id,
+          loanType: nextType,
+          principal: plan.principal,
+          totalPayable: plan.totalPayable,
+          schedule: plan.schedule,
+        };
+        const [receiptRows] = await connOrStore.execute(
+          `SELECT collection_date, paid_amount, penalty_amount, principal_reduction,
+                  is_interest_only, schedule_ids_json, is_void
+           FROM collections WHERE loan_id = ? AND is_void = 0 ORDER BY collection_date, id`,
+          [id]
+        );
+        for (const receipt of receiptRows) {
+          const deferredPrincipal = Boolean(receipt.is_interest_only);
+          const principalReduction = deferredPrincipal ? 0 : Number(receipt.principal_reduction || 0);
+          const regularPaid = Math.max(0, Number(receipt.paid_amount || 0) - principalReduction);
+          let selectedInstallmentNos = receipt.schedule_ids_json;
+          if (typeof selectedInstallmentNos === 'string') {
+            try { selectedInstallmentNos = JSON.parse(selectedInstallmentNos); } catch { selectedInstallmentNos = []; }
+          }
+          rebuilt = applyCollectionToSchedule(
+            rebuilt,
+            regularPaid,
+            Number(receipt.penalty_amount || 0),
+            receipt.collection_date,
+            null,
+            {
+              deferredPrincipal,
+              selectedInstallmentNos: Array.isArray(selectedInstallmentNos) ? selectedInstallmentNos : null,
+            }
+          );
+          if (nextType === LOAN_TYPES.MONTHLY_INT && principalReduction > 0 && !deferredPrincipal) {
+            rebuilt = applyMonthlyInterestPartPayment(rebuilt, principalReduction);
+          }
+        }
+        await connOrStore.execute('DELETE FROM loan_schedules WHERE loan_id = ?', [id]);
+        for (const installment of rebuilt.schedule) {
+          await connOrStore.execute(
+            `INSERT INTO loan_schedules
+             (loan_id, installment_no, due_date, principal_due, interest_due, penalty_due,
+              due_amount, paid_amount, paid_principal, paid_interest, penalty_paid,
+              deferred_principal, paid_date, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              id,
+              installment.installmentNo,
+              installment.dueDate,
+              installment.principalDue,
+              installment.interestDue,
+              installment.penaltyDue || 0,
+              installment.dueAmount,
+              installment.paidAmount || 0,
+              installment.paidPrincipal || 0,
+              installment.paidInterest || 0,
+              installment.penaltyPaid || 0,
+              installment.deferredPrincipal ? 1 : 0,
+              installment.paidDate || null,
+              installment.status || 'Pending',
+            ]
+          );
+        }
 
         await recordActivityDiff(connOrStore, {
           action: 'Loan Updated',
